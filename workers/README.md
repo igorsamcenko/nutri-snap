@@ -60,7 +60,7 @@ https://nutrisnap-openai-proxy.<your-cloudflare-subdomain>.workers.dev/api/opena
 `ALLOWED_ORIGIN` is configured in `wrangler.toml` for the production GitHub Pages origin:
 
 ```text
-https://igsamchenko-cmyk.github.io
+https://igorsamcenko.github.io
 ```
 
 For multiple origins, set `ALLOWED_ORIGIN` or `ALLOWED_ORIGINS` as a comma-separated list.

@@ -1,6 +1,6 @@
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://igsamchenko-cmyk.github.io',
+  'https://igorsamcenko.github.io',
   'http://localhost:5180',
   'http://127.0.0.1:5180'
 ];

@@ -10,7 +10,7 @@ import { inferProductType } from '../src/data/products/productType.js';
 const DEFAULT_OUTPUT = resolve('src/data/products/usdaFoodDataSnapshot.js');
 const DEFAULT_META_OUTPUT = resolve('src/data/products/usdaFoodDataSnapshotMeta.js');
 const SOURCE_URL = 'https://fdc.nal.usda.gov/';
-const USER_AGENT = 'NutriSnap/1.7 (https://github.com/igsamchenko-cmyk/nutri-snap)';
+const USER_AGENT = 'NutriSnap/1.7 (https://github.com/igorsamcenko/nutri-snap)';
 
 export const USDA_DATASETS = [
   {

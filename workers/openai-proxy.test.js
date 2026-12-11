@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './openai-proxy.js';
 
-const origin = 'https://igsamchenko-cmyk.github.io';
+const origin = 'https://igorsamcenko.github.io';
 
 function createRequest(body) {
   return new Request('https://proxy.example.com/api/openai/responses', {

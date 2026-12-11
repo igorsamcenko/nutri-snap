@@ -73,7 +73,7 @@ The app is configured to deploy automatically to GitHub Pages from the `main` br
 After GitHub Pages is enabled for this repository, the app will be available at:
 
 ```text
-https://igsamchenko-cmyk.github.io/nutri-snap/
+https://igorsamcenko.github.io/nutri-snap/
 ```
 
 ## Gemini API Key

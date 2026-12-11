@@ -12,7 +12,7 @@ const DEFAULT_TARGET = 4000;
 const DEFAULT_PAGE_SIZE = 500;
 const DEFAULT_DELAY_MS = 1500;
 const MAX_ATTEMPTS = 5;
-const USER_AGENT = 'NutriSnap/1.6 (https://github.com/igsamchenko-cmyk/nutri-snap)';
+const USER_AGENT = 'NutriSnap/1.6 (https://github.com/igorsamcenko/nutri-snap)';
 const REQUEST_FIELDS = [
   'code',
   'product_name',
