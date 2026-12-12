@@ -155,3 +155,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .search-food-item > div { min-width: 0; }
 .search-food-item > div > span { overflow-wrap: anywhere; }
 .search-sort-container select { font-size: 14px !important; min-height: 40px; color: var(--ui-text) !important; background: var(--ui-raised) !important; }
+
+/* Ручні цілі КБЖВ: вуглеводи показуються як розраховане значення, не як поле вводу. */
+.macro-derived-value { display: block; box-sizing: border-box; opacity: 0.85; cursor: default; user-select: text; }
+.macro-target-warning { color: #ef4444; font-weight: 600; }
+
+/* Поле у фокусі (напр. «Журнал ваги») не ховається під плаваючою нижньою панеллю:
+   браузер прокручує його вище панелі, а не впритул до низу екрана. */
+.app-content { scroll-padding-bottom: calc(118px + var(--app-bottom-safe-offset)); }

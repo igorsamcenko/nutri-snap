@@ -164,6 +164,12 @@ import {
 import DailySummary from './components/DailySummary';
 import FoodPortionDialog from './components/FoodPortionDialog';
 import NumberInput from './components/NumberInput';
+import {
+  applyManualMacroTarget,
+  calculateCarbsFromRemainder,
+  gramsPerKg,
+  reconcileManualTargets
+} from './utils/macroTargets';
 import { getRecentFoods } from './selectors/recentFoods';
 import './usability.css';
 
@@ -437,7 +443,7 @@ export default function App() {
         };
         return migratedProfile.targetsMode === 'auto'
           ? { ...migratedProfile, ...calculateAutomaticNutritionTargets(migratedProfile) }
-          : migratedProfile;
+          : reconcileManualTargets(migratedProfile);
       }
     } catch (e) {
       console.error("Error reading nutrisnap_profile:", e);
@@ -2970,13 +2976,17 @@ export default function App() {
     });
   };
 
+  const manualMacroCheck = calculateCarbsFromRemainder({
+    calories: profile.targetCalories,
+    protein: profile.targetProtein,
+    fat: profile.targetFat
+  });
+  const proteinPerKg = gramsPerKg(profile.targetProtein, profile.weight);
+  const fatPerKg = gramsPerKg(profile.targetFat, profile.weight);
+
+  // Калорії, білки й жири задаються вручну; вуглеводи рахуються із залишку калорій.
   const handleManualTargetChange = (key, value) => {
-    const target = Math.max(0, Number(value) || 0);
-    setProfile(current => ({
-      ...current,
-      [key]: target,
-      targetsMode: 'manual'
-    }));
+    setProfile(current => applyManualMacroTarget(current, key, value));
   };
 
   const handleUseAutomaticTargets = () => {
@@ -3059,7 +3069,7 @@ export default function App() {
         const restoreData = prepareRestoreData(importedData);
         const restoredLearnedProducts = restoreData.learnedProducts?.slice(0, MAX_LEARNED_PRODUCTS);
         const restoredProfile = restoreData.profile !== undefined
-          ? { ...profile, ...restoreData.profile }
+          ? reconcileManualTargets({ ...profile, ...restoreData.profile })
           : undefined;
         const restoredApiKey = restoreData.apiKey !== undefined
           ? String(restoreData.apiKey || '').trim() || DEFAULT_API_KEY
@@ -5661,19 +5671,36 @@ export default function App() {
                       />
                     </div>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <span style={{ fontSize: '10px', color: 'var(--color-carbs)', fontWeight: 600 }}>Вуглеводи (г)</span>
-                      <NumberInput
-                        className="settings-input" 
+                      <span style={{ fontSize: '10px', color: 'var(--color-carbs)', fontWeight: 600 }}>Вуглеводи (г) · авто</span>
+                      <output
+                        className="settings-input macro-derived-value"
                         style={{ width: '100%', fontSize: '13px', padding: '6px', textAlign: 'center' }}
                         aria-label="План вуглеводів, г"
-                        value={profile.targetCarbs} 
-                        keepValueWhenEmpty
-                        onValueChange={(value) => handleManualTargetChange('targetCarbs', value)}
-                      />
+                        aria-live="polite"
+                      >
+                        {manualMacroCheck.targetCarbs}
+                      </output>
                     </div>
                   </div>
-                  <p className="settings-info-text" style={{ marginTop: '10px' }}>
-                    Ручні значення зберігаються автоматично та не змінюють інші поля.
+                  {(proteinPerKg !== null || fatPerKg !== null) && (
+                    <p className="settings-info-text" style={{ marginTop: '8px' }} data-testid="macro-per-kg">
+                      {proteinPerKg !== null && <>Білки {proteinPerKg} г/кг</>}
+                      {proteinPerKg !== null && fatPerKg !== null && ' · '}
+                      {fatPerKg !== null && <>жири {fatPerKg} г/кг</>}
+                      {' '}ваги ({profile.weight} кг)
+                    </p>
+                  )}
+                  {manualMacroCheck.excessKcal > 0 ? (
+                    <p className="settings-info-text macro-target-warning" role="alert" style={{ marginTop: '8px' }}>
+                      Білки й жири вже дають {manualMacroCheck.proteinKcal + manualMacroCheck.fatKcal} ккал, це на {manualMacroCheck.excessKcal} ккал більше за план. Вуглеводи 0 г. Зменш білки чи жири або збільш калорії.
+                    </p>
+                  ) : (
+                    <p className="settings-info-text" style={{ marginTop: '8px' }} data-testid="macro-kcal-check">
+                      Перевірка: {manualMacroCheck.proteinKcal} (Б) + {manualMacroCheck.fatKcal} (Ж) + {manualMacroCheck.carbsKcal} (В) = {manualMacroCheck.totalKcal} ккал
+                    </p>
+                  )}
+                  <p className="settings-info-text" style={{ marginTop: '6px' }}>
+                    Калорії, білки й жири задаєш сам, вуглеводи рахуються із залишку калорій (1 г білків чи вуглеводів = 4 ккал, 1 г жирів = 9 ккал).
                   </p>
                   <button
                     type="button"

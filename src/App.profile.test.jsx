@@ -47,20 +47,22 @@ afterEach(() => {
 });
 
 describe('manual nutrition targets', () => {
-  it('keeps every manually entered target independent and persists it', async () => {
+  it('keeps manual calories, protein and fat, derives carbs from the remaining calories and persists it', async () => {
     render(<App />);
     openProfile();
 
     fireEvent.change(screen.getByLabelText('План калорій, ккал'), { target: { value: '2150' } });
     fireEvent.change(screen.getByLabelText('План білків, г'), { target: { value: '135' } });
     fireEvent.change(screen.getByLabelText('План жирів, г'), { target: { value: '70' } });
-    fireEvent.change(screen.getByLabelText('План вуглеводів, г'), { target: { value: '240' } });
     fireEvent.change(screen.getByLabelText('Вага профілю, кг'), { target: { value: '80' } });
 
+    // (2150 - 135*4 - 70*9) / 4 = 245
     expect(screen.getByLabelText('План калорій, ккал').value).toBe('2150');
     expect(screen.getByLabelText('План білків, г').value).toBe('135');
     expect(screen.getByLabelText('План жирів, г').value).toBe('70');
-    expect(screen.getByLabelText('План вуглеводів, г').value).toBe('240');
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('245');
+    expect(screen.getByTestId('macro-kcal-check').textContent).toContain('= 2150 ккал');
+    expect(screen.getByTestId('macro-per-kg').textContent).toContain('Білки 1.7 г/кг');
 
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toMatchObject({
@@ -68,7 +70,7 @@ describe('manual nutrition targets', () => {
         targetCalories: 2150,
         targetProtein: 135,
         targetFat: 70,
-        targetCarbs: 240,
+        targetCarbs: 245,
         targetsMode: 'manual'
       });
     });
@@ -79,7 +81,63 @@ describe('manual nutrition targets', () => {
     expect(screen.getByLabelText('План калорій, ккал').value).toBe('2150');
     expect(screen.getByLabelText('План білків, г').value).toBe('135');
     expect(screen.getByLabelText('План жирів, г').value).toBe('70');
-    expect(screen.getByLabelText('План вуглеводів, г').value).toBe('240');
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('245');
+  });
+
+  it('recalculates carbs when calories change and keeps protein and fat', async () => {
+    render(<App />);
+    openProfile();
+
+    fireEvent.change(screen.getByLabelText('План білків, г'), { target: { value: '126' } });
+    fireEvent.change(screen.getByLabelText('План жирів, г'), { target: { value: '63' } });
+    fireEvent.change(screen.getByLabelText('План калорій, ккал'), { target: { value: '3900' } });
+
+    // (3900 - 126*4 - 63*9) / 4 = 707.25 -> 707
+    expect(screen.getByLabelText('План білків, г').value).toBe('126');
+    expect(screen.getByLabelText('План жирів, г').value).toBe('63');
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('707');
+
+    fireEvent.change(screen.getByLabelText('План калорій, ккал'), { target: { value: '2600' } });
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('382');
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toMatchObject({
+        targetCalories: 2600,
+        targetProtein: 126,
+        targetFat: 63,
+        targetCarbs: 382,
+        targetsMode: 'manual'
+      });
+    });
+  });
+
+  it('warns and keeps carbs at 0 when protein and fat exceed the calories', () => {
+    render(<App />);
+    openProfile();
+
+    fireEvent.change(screen.getByLabelText('План білків, г'), { target: { value: '200' } });
+    fireEvent.change(screen.getByLabelText('План жирів, г'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('План калорій, ккал'), { target: { value: '1500' } });
+
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('0');
+    expect(screen.getByRole('alert').textContent).toContain('1700 ккал');
+    expect(screen.getByRole('alert').textContent).toContain('на 200 ккал більше');
+  });
+
+  it('brings a saved manual plan with stale carbs in line with its calories', () => {
+    localStorage.setItem('nutrisnap_profile', JSON.stringify({
+      ...legacyProfile,
+      targetCalories: 3900,
+      targetProtein: 126,
+      targetFat: 63,
+      targetCarbs: 391,
+      targetsMode: 'manual'
+    }));
+    render(<App />);
+    openProfile();
+
+    expect(screen.getByLabelText('План калорій, ккал').value).toBe('3900');
+    expect(screen.getByLabelText('План вуглеводів, г').textContent).toBe('707');
   });
 
   it('lets a target be cleared and retyped without a leftover 0', async () => {
