@@ -56,7 +56,7 @@ describe('NutriSnap service worker', () => {
     handlers.get('install')({ waitUntil: promise => { installPromise = promise; } });
     await installPromise;
 
-    const appCache = stores.get('nutrisnap-cache-v79');
+    const appCache = stores.get('nutrisnap-cache-v80');
     expect(appCache.has('https://example.com/nutri-snap/assets/index-abc.js')).toBe(true);
   });
 
@@ -64,6 +64,7 @@ describe('NutriSnap service worker', () => {
     stores.set('nutrisnap-cache-v76', new Map());
     stores.set('nutrisnap-cache-v77', new Map());
     stores.set('nutrisnap-cache-v79', new Map());
+    stores.set('nutrisnap-cache-v80', new Map());
     stores.set('another-app-cache', new Map());
 
     let activatePromise;
@@ -72,12 +73,13 @@ describe('NutriSnap service worker', () => {
 
     expect(stores.has('nutrisnap-cache-v76')).toBe(false);
     expect(stores.has('nutrisnap-cache-v77')).toBe(false);
-    expect(stores.has('nutrisnap-cache-v79')).toBe(true);
+    expect(stores.has('nutrisnap-cache-v79')).toBe(false);
+    expect(stores.has('nutrisnap-cache-v80')).toBe(true);
     expect(stores.has('another-app-cache')).toBe(true);
   });
 
   it('uses the cached shell when navigation returns a server error', async () => {
-    const cache = await cacheStorage.open('nutrisnap-cache-v79');
+    const cache = await cacheStorage.open('nutrisnap-cache-v80');
     await cache.put(
       'https://example.com/nutri-snap/index.html',
       new Response('offline shell', { status: 200 })

@@ -220,6 +220,7 @@ export const mockFoods = [
     fat: 22.4,
     carbs: 47.5,
     weight: 75,
+    per100g: { calories: 418, protein: 6.2, fat: 22.4, carbs: 47.5 },
     confidence: 97,
     icon: "🥐",
     ingredients: "Борошно пшеничне, начинка шоколадна (цукор, какао, олія), масло вершкове."
@@ -234,6 +235,7 @@ export const mockFoods = [
     fat: 7.8,
     carbs: 53.6,
     weight: 80,
+    per100g: { calories: 315, protein: 6.9, fat: 7.8, carbs: 53.6 },
     confidence: 96,
     icon: "🧁",
     ingredients: "Борошно пшеничне в/ґ, макова начинка, цукор, маргарин, дріжджі."

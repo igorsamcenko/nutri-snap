@@ -110,6 +110,7 @@ import {
   createMealEntryFromFavorite,
   createMealEntryFromFoodItem,
   normalizeCustomFoods,
+  normalizeFoodItem,
   normalizeFavoriteFoods,
   normalizeMealEntries
 } from './models/food';
@@ -250,6 +251,8 @@ const getFoodDisplayName = (food) => food?.displayName || food?.name || '';
 const parseNutritionInput = (value) => Number(String(value ?? '').trim().replace(',', '.'));
 
 const hasFilledNutritionInputs = (calories, protein, fat, carbs, weight) => {
+  const rawValues = [calories, protein, fat, carbs, weight];
+  if (rawValues.some(value => String(value ?? '').trim() === '')) return false;
   const nutrition = [calories, protein, fat, carbs].map(parseNutritionInput);
   const parsedWeight = parseNutritionInput(weight);
   return nutrition.every(value => Number.isFinite(value) && value >= 0)
@@ -1298,13 +1301,15 @@ export default function App() {
         ...mockFoods
       ]);
 
-      const scanData = localNutritionMatch ? {
+      const localMatchPer100g = localNutritionMatch ? normalizeFoodItem(localNutritionMatch).per100g : null;
+      const scanData = localNutritionMatch && localMatchPer100g ? {
         ...result,
         name: localNutritionMatch.name,
-        calories: Number(localNutritionMatch.calories),
-        protein: Number(localNutritionMatch.protein),
-        fat: Number(localNutritionMatch.fat),
-        carbs: Number(localNutritionMatch.carbs),
+        calories: Number(localMatchPer100g.calories),
+        protein: Number(localMatchPer100g.protein),
+        fat: Number(localMatchPer100g.fat),
+        carbs: Number(localMatchPer100g.carbs),
+        per100g: localMatchPer100g,
         weight: Number(result.weight) || Number(localNutritionMatch.defaultPortionGrams) || Number(localNutritionMatch.weight) || 100,
         nutritionBasis: "100g",
         ingredients: localNutritionMatch.ingredients || result.ingredients || '',
@@ -1601,7 +1606,10 @@ export default function App() {
         protein: finalProtein,
         fat: finalFat,
         carbs: finalCarbs,
-        weight: finalWeight
+        weight: finalWeight,
+        per100g: confirmedFoodItem.per100g,
+        nutritionBasis: 'serving',
+        defaultPortionGrams: finalWeight
       }, scanResult.dataQuality === 'database_match' ? 'ai-photo-local-match' : 'ai-photo');
     }
     setMeals(prev => [newMeal, ...prev]);
@@ -2733,8 +2741,11 @@ export default function App() {
         const newWeight = Number(value);
         if (!Number.isFinite(newWeight) || newWeight < 1 || newWeight > 5000) return meal;
 
+        // Той самий базис на 100 г, що й у вікні зміни порції (normalizeFoodItem),
+        // щоб збережене значення збігалося з показаним.
+        const mealPer100g = normalizeFoodItem(meal).per100g;
         const scaleTo100 = 100 / origWeight;
-        const scaledNutrition = scaleNutritionPer100g({
+        const scaledNutrition = scaleNutritionPer100g(mealPer100g || {
           calories: origCals * scaleTo100,
           protein: origProt * scaleTo100,
           fat: origFat * scaleTo100,
@@ -2768,7 +2779,12 @@ export default function App() {
         let f = meal.fat;
         let c = meal.carbs;
 
-        const numVal = value === "" ? 0 : (parseFloat(value) || 0);
+        // Від'ємні значення не приймаємо.
+        const numVal = value === "" ? 0 : Math.max(0, parseFloat(String(value).replace(',', '.')) || 0);
+        const prevP = Number(meal.protein) || 0;
+        const prevF = Number(meal.fat) || 0;
+        const prevC = Number(meal.carbs) || 0;
+        const prevCals = Number(meal.calories);
 
         if (macroKey === 'protein') {
           p = value === "" ? "" : numVal;
@@ -2782,7 +2798,12 @@ export default function App() {
         const fVal = f === "" ? 0 : f;
         const cVal = c === "" ? 0 : c;
 
-        const newCals = Math.round(calculateCaloriesFromMacros(pVal, fVal, cVal) ?? 0);
+        // Калорії з етикетки не перераховуємо з нуля: змінюємо їх лише на різницю
+        // зміненого макронутрієнта (4 ккал/г білків і вуглеводів, 9 ккал/г жирів).
+        const macroDeltaCals = (pVal - prevP) * 4 + (fVal - prevF) * 9 + (cVal - prevC) * 4;
+        const newCals = Number.isFinite(prevCals) && prevCals > 0
+          ? Math.max(0, Math.round(prevCals + macroDeltaCals))
+          : Math.round(calculateCaloriesFromMacros(pVal, fVal, cVal) ?? 0);
         const nextTotals = { calories: newCals, protein: pVal, fat: fVal, carbs: cVal };
         const servingGrams = Number(meal.servingGrams ?? meal.weight) || 100;
         const nextPer100g = roundNutritionValues({
@@ -3425,7 +3446,7 @@ export default function App() {
                   <div className="water-progress-track" aria-hidden="true">
                     <div
                       className="water-progress-fill"
-                      style={{ width: `${Math.min((currentWater / 2000) * 100, 100)}%` }}
+                      style={{ width: `${Math.min((currentWater / (profile.targetWater || 2000)) * 100, 100)}%` }}
                     ></div>
                   </div>
                 </div>
@@ -3550,7 +3571,7 @@ export default function App() {
                                   const today = new Date();
                                   const yesterday = new Date(today);
                                   yesterday.setDate(yesterday.getDate() - 1);
-                                  const yesterdayStr = yesterday.toISOString().split('T')[0];
+                                  const yesterdayStr = getTodayString(yesterday);
                                   
                                   let label = formattedDate;
                                   if (dString === yesterdayStr) {
@@ -3558,7 +3579,7 @@ export default function App() {
                                   } else {
                                     const twoDaysAgo = new Date(today);
                                     twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-                                    const twoDaysAgoStr = twoDaysAgo.toISOString().split('T')[0];
+                                    const twoDaysAgoStr = getTodayString(twoDaysAgo);
                                     if (dString === twoDaysAgoStr) {
                                       label = `Позавчора (${formattedDate})`;
                                     }
@@ -5302,7 +5323,7 @@ export default function App() {
                                   const today = new Date();
                                   const yesterday = new Date(today);
                                   yesterday.setDate(yesterday.getDate() - 1);
-                                  const yesterdayStr = yesterday.toISOString().split('T')[0];
+                                  const yesterdayStr = getTodayString(yesterday);
                                   
                                   let label = formattedDate;
                                   if (dString === yesterdayStr) {
@@ -5310,7 +5331,7 @@ export default function App() {
                                   } else {
                                     const twoDaysAgo = new Date(today);
                                     twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-                                    const twoDaysAgoStr = twoDaysAgo.toISOString().split('T')[0];
+                                    const twoDaysAgoStr = getTodayString(twoDaysAgo);
                                     if (dString === twoDaysAgoStr) {
                                       label = `Позавчора (${formattedDate})`;
                                     }

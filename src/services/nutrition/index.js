@@ -11,7 +11,8 @@ function isNonNegativeFiniteNumber(value) {
 
 function roundTo(value, decimals = 0) {
   const factor = 10 ** decimals;
-  const rounded = Math.round((value + Number.EPSILON) * factor) / factor;
+  // toPrecision(12) прибирає похибку двійкового представлення (1.9 * 1.5 = 2.8499999…).
+  const rounded = Math.round(Number((value * factor).toPrecision(12))) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
