@@ -163,6 +163,7 @@ import {
 } from './services/appUpdate';
 import DailySummary from './components/DailySummary';
 import FoodPortionDialog from './components/FoodPortionDialog';
+import NumberInput from './components/NumberInput';
 import { getRecentFoods } from './selectors/recentFoods';
 import './usability.css';
 
@@ -3686,39 +3687,30 @@ export default function App() {
                                 <div className="meal-macros">
                                   <label className="meal-macro-edit-field">
                                     <span>Білки</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.protein}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'protein', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'protein', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати білки"
                                     />
                                     <span>г</span>
                                   </label>
                                   <label className="meal-macro-edit-field">
                                     <span>Жири</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.fat}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'fat', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'fat', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати жири"
                                     />
                                     <span>г</span>
                                   </label>
                                   <label className="meal-macro-edit-field">
                                     <span>Вугл.</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.carbs}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'carbs', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'carbs', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати вуглеводи"
                                     />
                                     <span>г</span>
@@ -4052,28 +4044,22 @@ export default function App() {
                       <div className="results-macros-grid">
                         <div className="results-macro-box box-kcal">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={scannedCalories}
-                              onChange={(e) => setScannedCalories(e.target.value)}
+                              onValueChange={(value) => setScannedCalories(value)}
                               style={{ color: 'var(--color-calories)' }}
-                              min="0"
-                              step="1"
                             />
                           </div>
                           <div className="macro-box-label">ккал</div>
                         </div>
                         <div className="results-macro-box box-protein">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={scannedProtein}
-                              onChange={(e) => handleScanMacroChange('protein', e.target.value)}
+                              onValueChange={(value) => handleScanMacroChange('protein', value)}
                               style={{ color: 'var(--color-protein)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-protein)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4081,14 +4067,11 @@ export default function App() {
                         </div>
                         <div className="results-macro-box box-fat">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={scannedFat}
-                              onChange={(e) => handleScanMacroChange('fat', e.target.value)}
+                              onValueChange={(value) => handleScanMacroChange('fat', value)}
                               style={{ color: 'var(--color-fat)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-fat)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4096,14 +4079,11 @@ export default function App() {
                         </div>
                         <div className="results-macro-box box-carbs">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={scannedCarbs}
-                              onChange={(e) => handleScanMacroChange('carbs', e.target.value)}
+                              onValueChange={(value) => handleScanMacroChange('carbs', value)}
                               style={{ color: 'var(--color-carbs)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-carbs)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4129,13 +4109,10 @@ export default function App() {
                       <div className="detail-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span className="detail-label">Вага страви (грам):</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <input 
-                            type="number"
+                          <NumberInput
                             className="weight-input"
                             value={editedWeight}
-                            onChange={(e) => handleScanWeightChange(e.target.value)}
-                            min="1"
-                            max="5000"
+                            onValueChange={(value) => handleScanWeightChange(value)}
                           />
                           <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-dark-secondary)' }}>грам</span>
                         </div>
@@ -4368,14 +4345,11 @@ export default function App() {
                         </div>
                         <div className="results-macro-box box-protein">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={barcodeScannedProtein}
-                              onChange={(e) => handleBarcodeMacroChange('protein', e.target.value)}
+                              onValueChange={(value) => handleBarcodeMacroChange('protein', value)}
                               style={{ color: 'var(--color-protein)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-protein)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4383,14 +4357,11 @@ export default function App() {
                         </div>
                         <div className="results-macro-box box-fat">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={barcodeScannedFat}
-                              onChange={(e) => handleBarcodeMacroChange('fat', e.target.value)}
+                              onValueChange={(value) => handleBarcodeMacroChange('fat', value)}
                               style={{ color: 'var(--color-fat)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-fat)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4398,14 +4369,11 @@ export default function App() {
                         </div>
                         <div className="results-macro-box box-carbs">
                           <div className="macro-box-val-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' }}>
-                            <input 
-                              type="number"
+                            <NumberInput
                               className="macro-box-input"
                               value={barcodeScannedCarbs}
-                              onChange={(e) => handleBarcodeMacroChange('carbs', e.target.value)}
+                              onValueChange={(value) => handleBarcodeMacroChange('carbs', value)}
                               style={{ color: 'var(--color-carbs)' }}
-                              min="0"
-                              step="0.1"
                             />
                             <span style={{ color: 'var(--color-carbs)', fontSize: '12px', fontWeight: 700 }}>г</span>
                           </div>
@@ -4431,13 +4399,10 @@ export default function App() {
                       <div className="detail-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span className="detail-label">Вага продукту (грам):</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <input 
-                            type="number"
+                          <NumberInput
                             className="weight-input"
                             value={barcodeEditedWeight}
-                            onChange={(e) => handleBarcodeWeightChange(e.target.value)}
-                            min="1"
-                            max="5000"
+                            onValueChange={(value) => handleBarcodeWeightChange(value)}
                           />
                           <span style={{ fontSize: '11px', opacity: 0.6 }}>(ориг. {barcodeResult.weight}г)</span>
                         </div>
@@ -5438,39 +5403,30 @@ export default function App() {
                                 <div className="meal-macros">
                                   <label className="meal-macro-edit-field">
                                     <span>Білки</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.protein}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'protein', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'protein', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати білки"
                                     />
                                     <span>г</span>
                                   </label>
                                   <label className="meal-macro-edit-field">
                                     <span>Жири</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.fat}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'fat', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'fat', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати жири"
                                     />
                                     <span>г</span>
                                   </label>
                                   <label className="meal-macro-edit-field">
                                     <span>Вугл.</span>
-                                    <input
-                                      type="number"
+                                    <NumberInput
                                       value={meal.carbs}
-                                      onChange={(e) => handleUpdateMealMacro(meal.id, 'carbs', e.target.value)}
+                                      onValueChange={(value) => handleUpdateMealMacro(meal.id, 'carbs', value)}
                                       className="meal-macro-inline-input"
-                                      min="0"
-                                      step="0.1"
                                       aria-label="Редагувати вуглеводи"
                                     />
                                     <span>г</span>
@@ -5567,22 +5523,20 @@ export default function App() {
                 <div className="profile-grid-2col">
                   <div className="settings-row">
                     <span className="settings-label">Ваша вага (кг):</span>
-                    <input 
-                      type="number"
+                    <NumberInput
                       className="settings-input"
                       aria-label="Вага профілю, кг"
                       value={profile.weight}
-                      onChange={(e) => handleProfileChange('weight', e.target.value)}
+                      onValueChange={(value) => handleProfileChange('weight', value)}
                     />
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Ваш зріст (см):</span>
-                    <input 
-                      type="number"
+                    <NumberInput
                       className="settings-input"
                       aria-label="Зріст профілю, см"
                       value={profile.height}
-                      onChange={(e) => handleProfileChange('height', e.target.value)}
+                      onValueChange={(value) => handleProfileChange('height', value)}
                     />
                   </div>
                 </div>
@@ -5590,14 +5544,12 @@ export default function App() {
                 <div className="profile-grid-2col">
                   <div className="settings-row">
                     <span className="settings-label">Ваш вік:</span>
-                    <input
-                      type="number"
-                      min="14"
-                      max="100"
+                    <NumberInput
                       className="settings-input"
                       aria-label="Вік профілю"
                       value={profile.age}
-                      onChange={(e) => handleProfileChange('age', e.target.value)}
+                      allowDecimal={false}
+                      onValueChange={(value) => handleProfileChange('age', value)}
                     />
                   </div>
                   <div className="settings-row">
@@ -5676,47 +5628,47 @@ export default function App() {
                   
                   <div className="settings-row" style={{ marginBottom: '12px' }}>
                     <span className="settings-label">Калорії (ккал):</span>
-                    <input 
-                      type="number" 
+                    <NumberInput
                       className="settings-input" 
                       aria-label="План калорій, ккал"
                       value={profile.targetCalories} 
-                      onChange={(e) => handleManualTargetChange('targetCalories', e.target.value)}
+                      keepValueWhenEmpty
+                      onValueChange={(value) => handleManualTargetChange('targetCalories', value)}
                     />
                   </div>
 
                   <div className="settings-macros-calc" style={{ marginTop: '10px', gap: '8px' }}>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <span style={{ fontSize: '10px', color: 'var(--color-protein)', fontWeight: 600 }}>Білки (г)</span>
-                      <input 
-                        type="number" 
+                      <NumberInput
                         className="settings-input" 
                         style={{ width: '100%', fontSize: '13px', padding: '6px', textAlign: 'center' }}
                         aria-label="План білків, г"
                         value={profile.targetProtein} 
-                        onChange={(e) => handleManualTargetChange('targetProtein', e.target.value)}
+                        keepValueWhenEmpty
+                        onValueChange={(value) => handleManualTargetChange('targetProtein', value)}
                       />
                     </div>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <span style={{ fontSize: '10px', color: 'var(--color-fat)', fontWeight: 600 }}>Жири (г)</span>
-                      <input 
-                        type="number" 
+                      <NumberInput
                         className="settings-input" 
                         style={{ width: '100%', fontSize: '13px', padding: '6px', textAlign: 'center' }}
                         aria-label="План жирів, г"
                         value={profile.targetFat} 
-                        onChange={(e) => handleManualTargetChange('targetFat', e.target.value)}
+                        keepValueWhenEmpty
+                        onValueChange={(value) => handleManualTargetChange('targetFat', value)}
                       />
                     </div>
                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <span style={{ fontSize: '10px', color: 'var(--color-carbs)', fontWeight: 600 }}>Вуглеводи (г)</span>
-                      <input 
-                        type="number" 
+                      <NumberInput
                         className="settings-input" 
                         style={{ width: '100%', fontSize: '13px', padding: '6px', textAlign: 'center' }}
                         aria-label="План вуглеводів, г"
                         value={profile.targetCarbs} 
-                        onChange={(e) => handleManualTargetChange('targetCarbs', e.target.value)}
+                        keepValueWhenEmpty
+                        onValueChange={(value) => handleManualTargetChange('targetCarbs', value)}
                       />
                     </div>
                   </div>
@@ -5748,14 +5700,12 @@ export default function App() {
                     <span className="settings-label" style={{ display: 'block', marginBottom: '8px' }}>
                       Поточна вага для запису (кг):
                     </span>
-                    <input 
-                      type="number"
-                      step="0.1"
+                    <NumberInput
                       className="settings-input"
                       aria-label="Вага для запису, кг"
                       style={{ width: '100%' }}
                       value={weightInput}
-                      onChange={(e) => setWeightInput(e.target.value)}
+                      onValueChange={(value) => setWeightInput(value)}
                       placeholder="напр. 70.5"
                     />
                   </div>
@@ -6750,24 +6700,20 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label">Вага порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="100"
                     value={customFoodWeight}
-                    onChange={(e) => setCustomFoodWeight(e.target.value)}
-                    min="1"
+                    onValueChange={(value) => setCustomFoodWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label">Калорії порції (ккал):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="350"
                     value={customFoodCalories}
-                    onChange={(e) => setCustomFoodCalories(e.target.value)}
-                    min="0"
+                    onValueChange={(value) => setCustomFoodCalories(value)}
                   />
                 </div>
               </div>
@@ -6775,41 +6721,32 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="12"
                     value={customFoodProtein}
-                    onChange={(e) => setCustomFoodProtein(e.target.value)}
+                    onValueChange={(value) => setCustomFoodProtein(value)}
                     style={{ borderColor: 'rgba(239, 68, 68, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="2.5"
                     value={customFoodFat}
-                    onChange={(e) => setCustomFoodFat(e.target.value)}
+                    onValueChange={(value) => setCustomFoodFat(value)}
                     style={{ borderColor: 'rgba(16, 185, 129, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="68"
                     value={customFoodCarbs}
-                    onChange={(e) => setCustomFoodCarbs(e.target.value)}
+                    onValueChange={(value) => setCustomFoodCarbs(value)}
                     style={{ borderColor: 'rgba(245, 158, 11, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
               </div>
@@ -6894,24 +6831,20 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label">Вага порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="100"
                     value={fallbackWeight}
-                    onChange={(e) => setFallbackWeight(e.target.value)}
-                    min="1"
+                    onValueChange={(value) => setFallbackWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label">Калорії порції (ккал):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="350"
                     value={fallbackCalories}
-                    onChange={(e) => setFallbackCalories(e.target.value)}
-                    min="0"
+                    onValueChange={(value) => setFallbackCalories(value)}
                   />
                 </div>
               </div>
@@ -6919,41 +6852,32 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="12"
                     value={fallbackProtein}
-                    onChange={(e) => setFallbackProtein(e.target.value)}
+                    onValueChange={(value) => setFallbackProtein(value)}
                     style={{ borderColor: 'rgba(239, 68, 68, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="2.5"
                     value={fallbackFat}
-                    onChange={(e) => setFallbackFat(e.target.value)}
+                    onValueChange={(value) => setFallbackFat(value)}
                     style={{ borderColor: 'rgba(16, 185, 129, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
                   <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
-                  <input 
-                    type="number"
+                  <NumberInput
                     className="modal-input"
                     placeholder="68"
                     value={fallbackCarbs}
-                    onChange={(e) => setFallbackCarbs(e.target.value)}
+                    onValueChange={(value) => setFallbackCarbs(value)}
                     style={{ borderColor: 'rgba(245, 158, 11, 0.2)' }}
-                    step="0.1"
-                    min="0"
                   />
                 </div>
               </div>

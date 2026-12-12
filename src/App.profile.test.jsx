@@ -82,6 +82,27 @@ describe('manual nutrition targets', () => {
     expect(screen.getByLabelText('План вуглеводів, г').value).toBe('240');
   });
 
+  it('lets a target be cleared and retyped without a leftover 0', async () => {
+    render(<App />);
+    openProfile();
+    const fat = screen.getByLabelText('План жирів, г');
+
+    fireEvent.change(fat, { target: { value: '' } });
+    expect(fat.value).toBe('');
+    fireEvent.change(fat, { target: { value: '8' } });
+    fireEvent.change(fat, { target: { value: '80' } });
+    expect(fat.value).toBe('80');
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toMatchObject({ targetFat: 80, targetsMode: 'manual' });
+    });
+
+    fireEvent.change(fat, { target: { value: '' } });
+    fireEvent.blur(fat);
+    expect(fat.value).toBe('80');
+    expect(JSON.parse(localStorage.getItem('nutrisnap_profile')).targetFat).toBe(80);
+  });
+
   it('recalculates targets only after the explicit automatic action', async () => {
     render(<App />);
     openProfile();
