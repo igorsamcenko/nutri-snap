@@ -154,6 +154,13 @@ import {
   logAiPerformance
 } from './utils/aiPerformance';
 import useLocalStorageState from './hooks/useLocalStorageState';
+import {
+  APP_BUILD,
+  activateAppUpdate,
+  checkForAppUpdate,
+  consumeUpdateMarker,
+  formatBuildLabel
+} from './services/appUpdate';
 import DailySummary from './components/DailySummary';
 import FoodPortionDialog from './components/FoodPortionDialog';
 import { getRecentFoods } from './selectors/recentFoods';
@@ -473,6 +480,8 @@ export default function App() {
   const [openAiModel, setOpenAiModel] = useLocalStorageState('nutrisnap_openai_model', DEFAULT_OPENAI_MODEL, { raw: true });
   const [aiPhotoNoticeAccepted, setAiPhotoNoticeAccepted] = useLocalStorageState('nutrisnap_ai_photo_notice_ack', false);
   const [updateRegistration, setUpdateRegistration] = useState(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const appBuildLabel = useMemo(() => formatBuildLabel(APP_BUILD), []);
 
   // --- Favorite Meals & Toast Notification States ---
   const [favorites, setFavorites] = useLocalStorageState('nutrisnap_favorites', []);
@@ -859,11 +868,38 @@ export default function App() {
   }, []);
 
   const applyAppUpdate = () => {
-    const waitingWorker = updateRegistration?.waiting;
-    if (waitingWorker) {
-      waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-    } else {
-      window.location.reload();
+    activateAppUpdate(updateRegistration?.waiting || null);
+  };
+
+  useEffect(() => {
+    if (consumeUpdateMarker()) {
+      showToast(`Оновлено до версії ${appBuildLabel}`, 'success', { duration: 5000 });
+    }
+    // Лише один раз після запуску.
+  }, []);
+
+  const handleCheckForUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    try {
+      const result = await checkForAppUpdate();
+      if (result.status === 'update-ready') {
+        showToast('Знайдено нову версію. Оновлюю…', 'info', { duration: 5000 });
+        activateAppUpdate(result.worker);
+        return;
+      }
+      if (result.status === 'latest') {
+        showToast(`У вас остання версія (${appBuildLabel})`, 'success', { duration: 4000 });
+      } else if (result.status === 'offline') {
+        showToast('Немає інтернету. Перевірте оновлення, коли зʼявиться зʼєднання.', 'warning', { duration: 5000 });
+      } else if (result.status === 'unsupported') {
+        window.location.reload();
+        return;
+      } else {
+        showToast('Не вдалося перевірити оновлення. Спробуйте ще раз.', 'error', { duration: 5000 });
+      }
+    } finally {
+      setIsCheckingUpdate(false);
     }
   };
 
@@ -6538,8 +6574,18 @@ export default function App() {
 
             {/* Technical Information / Credits */}
             <div style={{ textAlign: 'center', padding: '15px 0', fontSize: '11px', color: 'var(--text-dark-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-              <p>NutriSnap v1.6.0</p>
+              <p data-testid="app-version">NutriSnap {appBuildLabel}</p>
               <p>Працює локально на вашому пристрої.</p>
+              <button
+                type="button"
+                className="app-check-update-btn"
+                onClick={handleCheckForUpdate}
+                disabled={isCheckingUpdate}
+                aria-busy={isCheckingUpdate}
+              >
+                <RefreshCw size={14} className={isCheckingUpdate ? 'spin' : undefined} />
+                {isCheckingUpdate ? 'Перевіряю…' : 'Оновити'}
+              </button>
               <button
                 onClick={async () => {
                   if ('serviceWorker' in navigator) {

@@ -3054,6 +3054,35 @@ body.light-mode .app-update-banner span {
   color: var(--text-light-secondary);
 }
 
+/* Кнопка ручного оновлення в налаштуваннях */
+.app-check-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--color-calories);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.app-check-update-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.app-check-update-btn .spin {
+  animation: spin-loader 1s linear infinite;
+}
+
+.app-check-update-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
 /* Toast types glowing borders */
 .toast-success {
   border-left: 4px solid #10b981;

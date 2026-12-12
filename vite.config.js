@@ -1,13 +1,37 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createBuildInfo, stampServiceWorker } from './scripts/buildInfo.mjs'
+
+const packageJson = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
+  const buildInfo = createBuildInfo({ version: packageJson.version })
+  let outDir = 'dist'
 
   return {
     base: mode === 'production' ? '/nutri-snap/' : '/',
+    define: {
+      __NUTRISNAP_BUILD__: JSON.stringify(buildInfo)
+    },
     plugins: [
       react(),
+      {
+        // Вписує id збірки в dist/sw.js: кожен деплой дає новий service worker,
+        // тож встановлений застосунок бачить оновлення і кнопка «Оновити» його підтягує.
+        name: 'nutrisnap-stamp-service-worker',
+        apply: 'build',
+        configResolved(config) {
+          outDir = resolve(config.root, config.build.outDir)
+        },
+        closeBundle() {
+          const swPath = resolve(outDir, 'sw.js')
+          if (!existsSync(swPath)) return
+          writeFileSync(swPath, stampServiceWorker(readFileSync(swPath, 'utf8'), buildInfo.id))
+        }
+      },
       {
         name: 'nutrisnap-ai-proxies',
         configureServer(server) {

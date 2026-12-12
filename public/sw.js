@@ -1,5 +1,8 @@
 const CACHE_PREFIX = 'nutrisnap-cache-';
-const CACHE_NAME = CACHE_PREFIX + 'v80';
+// Під час збірки замінюється на id збірки (див. scripts/buildInfo.mjs),
+// тому кожен деплой — це новий sw.js і окремий кеш.
+const BUILD_ID = '__NUTRISNAP_BUILD_ID__';
+const CACHE_NAME = CACHE_PREFIX + (BUILD_ID.startsWith('__') ? 'dev' : BUILD_ID);
 const BASE_PATH = '/nutri-snap';
 const BASE_URL = BASE_PATH + '/';
 const APP_SHELL_URL = BASE_URL + 'index.html';
