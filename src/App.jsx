@@ -39,12 +39,14 @@ import {
   SERVER_GEMINI_API_KEY,
   analyzeFoodImage as analyzeFoodImageWithGemini,
   detectBarcodeFromImage as detectBarcodeFromImageWithGemini,
+  analyzeProductPackagingImage as analyzeProductPackagingImageWithGemini,
   searchSmartProducts as searchSmartProductsWithGemini
 } from './services/geminiService';
 import {
   SERVER_OPENAI_API_KEY,
   analyzeFoodImageWithOpenAI,
   detectBarcodeFromImageWithOpenAI,
+  analyzeProductPackagingImageWithOpenAI,
   searchSmartProductsWithOpenAI
 } from './services/openaiService';
 import { mockFoods } from './data/mockFood';
@@ -685,6 +687,9 @@ export default function App() {
   // Fallback states for when a scanned barcode is not found
   const [barcodeNotFound, setBarcodeNotFound] = useState(null); // stores the scanned barcode string
   const [isBarcodeNotFoundModalOpen, setIsBarcodeNotFoundModalOpen] = useState(false);
+  const [isLabelReading, setIsLabelReading] = useState(false);
+  const [fallbackFromLabel, setFallbackFromLabel] = useState(false);
+  const labelPhotoInputRef = useRef(null);
   const [fallbackName, setFallbackName] = useState('');
   const [fallbackCalories, setFallbackCalories] = useState('');
   const [fallbackProtein, setFallbackProtein] = useState('');
@@ -1186,6 +1191,23 @@ export default function App() {
     return detectBarcodeFromImageWithGemini(imageDataBase64, config.apiKey, config.model);
   };
 
+  const analyzePackagingWithCurrentProvider = (imageDataBase64) => {
+    if (scanMode === 'mock') {
+      throw new Error("Щоб зчитати етикетку з фото, оберіть GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
+    }
+    const config = getCurrentAiConfig();
+
+    if (!config.apiKey) {
+      throw new Error(`Будь ласка, введіть API-ключ ${config.displayName} у налаштуваннях додатку.`);
+    }
+
+    if (config.provider === 'openai') {
+      return analyzeProductPackagingImageWithOpenAI(imageDataBase64, config.apiKey, config.model, config.proxyUrl);
+    }
+
+    return analyzeProductPackagingImageWithGemini(imageDataBase64, config.apiKey, config.model);
+  };
+
   // Запуск аналізу
   const resetCustomFoodForm = () => {
     setCustomFoodName('');
@@ -1628,6 +1650,7 @@ export default function App() {
     setFallbackFat('');
     setFallbackCarbs('');
     setFallbackWeight(product?.weight ? String(product.weight) : '100');
+    setFallbackFromLabel(false);
   };
 
   const setVerifiedBarcodeProduct = (product, barcodeVal = "") => {
@@ -1871,6 +1894,49 @@ export default function App() {
     setSearchMealCategory(preselectedCategory || searchMealCategory || getDefaultCategory());
   };
 
+  // Зчитування КБЖВ з фото етикетки для невідомого штрих-коду
+  const handleLabelPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || isLabelReading) return;
+
+    setIsLabelReading(true);
+    try {
+      const imageDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const labelResult = await analyzePackagingWithCurrentProvider(imageDataUrl);
+      const values = [labelResult.calories, labelResult.protein, labelResult.fat, labelResult.carbs];
+      const isComplete = labelResult.dataQuality === 'label_read'
+        && !labelResult.needsManualNutrition
+        && values.every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+
+      if (!isComplete) {
+        showToast("Не вдалося чітко прочитати таблицю КБЖВ. Сфотографуйте ближче, без відблисків, або введіть цифри вручну.", "error");
+        return;
+      }
+
+      if (!fallbackName.trim() && labelResult.name) {
+        setFallbackName(labelResult.name);
+      }
+      setFallbackWeight('100');
+      setFallbackCalories(String(labelResult.calories));
+      setFallbackProtein(String(labelResult.protein));
+      setFallbackFat(String(labelResult.fat));
+      setFallbackCarbs(String(labelResult.carbs));
+      setFallbackFromLabel(true);
+      showToast("КБЖВ на 100 г зчитано з етикетки. Звірте цифри перед збереженням.", "success");
+    } catch (err) {
+      console.error("Помилка зчитування етикетки:", err);
+      showToast(err.message || "Не вдалося зчитати етикетку. Введіть КБЖВ вручну.", "error");
+    } finally {
+      setIsLabelReading(false);
+    }
+  };
+
   // Збереження нового продукту для раніше невідомого штрих-коду
   const handleSaveCustomBarcode = () => {
     if (!fallbackName.trim()) {
@@ -1912,9 +1978,9 @@ export default function App() {
       brand: "Моя база",
       icon: "🏷️",
       source: "manual",
-      sourceLabel: "Моя база",
-      dataQuality: "manual",
-      searchText: `${fallbackName.trim()} ${barcodeNotFound} моя база штрих код введено вручну`.toLowerCase(),
+      sourceLabel: fallbackFromLabel ? "Моя база · з етикетки" : "Моя база",
+      dataQuality: fallbackFromLabel ? "label_read" : "manual",
+      searchText: `${fallbackName.trim()} ${barcodeNotFound} моя база штрих код ${fallbackFromLabel ? 'з етикетки' : 'введено вручну'}`.toLowerCase(),
       createdAt: new Date().toISOString()
     };
 
@@ -1930,6 +1996,7 @@ export default function App() {
     setFallbackFat('');
     setFallbackCarbs('');
     setFallbackWeight('100');
+    setFallbackFromLabel(false);
     setIsBarcodeNotFoundModalOpen(false);
     setBarcodeNotFound(null);
     setBarcodeCandidateProduct(null);
@@ -4447,6 +4514,7 @@ export default function App() {
                           setFallbackFat('');
                           setFallbackCarbs('');
                           setFallbackWeight(barcodeCandidateProduct?.weight ? String(barcodeCandidateProduct.weight) : '100');
+                          setFallbackFromLabel(false);
                           setIsBarcodeNotFoundModalOpen(true);
                         }}
                       >
@@ -6720,6 +6788,31 @@ export default function App() {
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={() => labelPhotoInputRef.current?.click()}
+                disabled={isLabelReading}
+                aria-busy={isLabelReading}
+              >
+                {isLabelReading ? <RefreshCw className="spin" size={18} /> : <Camera size={18} />}
+                <span>{isLabelReading ? 'Зчитуємо етикетку...' : 'Сфотографувати таблицю КБЖВ'}</span>
+              </button>
+              <input
+                ref={labelPhotoInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: 'none' }}
+                onChange={handleLabelPhotoUpload}
+                aria-label="Фото таблиці харчової цінності"
+              />
+              {fallbackFromLabel && (
+                <div role="status" style={{ fontSize: '12px', color: 'var(--text-dark-muted)', textAlign: 'left', lineHeight: '1.4' }}>
+                  Цифри зчитано з етикетки на 100 г. Звірте їх з упаковкою і за потреби виправте.
+                </div>
+              )}
               <div className="settings-group" style={{ textAlign: 'left' }}>
                 <label className="modal-label">Назва продукту:</label>
                 <input 

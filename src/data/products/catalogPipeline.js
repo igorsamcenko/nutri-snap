@@ -34,6 +34,8 @@ const VALID_PREPARATION_STATES = new Set([
 ]);
 
 const UNSOURCED_WARNING = 'Довідкове усереднене значення. Перевірте КБЖВ на етикетці конкретного продукту.';
+export const TYPICAL_VALUES_LABEL = 'Типові значення';
+const TYPICAL_VALUES_WARNING = 'Типові значення для такого продукту, не з етикетки конкретного бренду чи мережі. Для точності відскануйте штрих-код і сфотографуйте етикетку.';
 
 export function normalizeProductSearchText(value = '') {
   return String(value)
@@ -277,4 +279,105 @@ export function buildProductCatalog(rawProducts = []) {
       invalidEntries
     }
   };
+}
+
+function getTypicalValueGroupKey(product) {
+  return [
+    normalizeProductSearchText(product.name),
+    product.preparationState,
+    ...REQUIRED_NUTRITION_FIELDS.map(field => Number(product.per100g?.[field]))
+  ].join('|');
+}
+
+function isTypicalValueCandidate(product) {
+  return product.dataQuality === 'reference' && !product.barcode && !product.sourceUrl;
+}
+
+// Колапсує довідкові записи, які відрізняються лише брендом або мережею,
+// але мають однакову назву і однакові КБЖВ. Такі копії не є даними з етикеток,
+// тому показуємо один загальний продукт з позначкою «Типові значення».
+export function collapseTypicalValueDuplicates(products = []) {
+  const groups = new Map();
+  products.forEach((product, index) => {
+    if (!isTypicalValueCandidate(product)) return;
+    const key = getTypicalValueGroupKey(product);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(index);
+  });
+
+  const collapsedIndexes = new Map();
+  let removedCount = 0;
+  let groupCount = 0;
+
+  groups.forEach(indexes => {
+    if (indexes.length < 2) return;
+    groupCount += 1;
+    removedCount += indexes.length - 1;
+    const members = indexes.map(index => products[index]);
+    const preferred = members.reduce((best, candidate) => (
+      getProductPriority(candidate) > getProductPriority(best) ? candidate : best
+    ));
+    const stores = normalizeProductAliases(members.map(member => member.supermarket));
+    const brands = normalizeProductAliases(members.map(member => member.brand));
+    const collapsed = {
+      ...preferred,
+      brand: TYPICAL_VALUES_LABEL,
+      supermarket: '',
+      sourceLabel: TYPICAL_VALUES_LABEL,
+      dataQuality: 'typical',
+      confidence: null,
+      warning: TYPICAL_VALUES_WARNING,
+      aliases: normalizeProductAliases([
+        ...members.flatMap(member => member.aliases),
+        ...brands,
+        ...stores
+      ]),
+      searchAliases: normalizeProductAliases(members.flatMap(member => member.searchAliases)),
+      typicalValueSources: { brands, stores, count: members.length }
+    };
+    collapsed.searchText = buildSearchText(collapsed);
+    collapsed.catalogIdentity = getCatalogIdentity(collapsed);
+    collapsedIndexes.set(indexes[0], collapsed);
+    indexes.slice(1).forEach(index => collapsedIndexes.set(index, null));
+  });
+
+  const result = [];
+  const typicalByIdentity = new Map();
+  products.forEach((product, index) => {
+    if (!collapsedIndexes.has(index)) {
+      result.push(product);
+      return;
+    }
+    const replacement = collapsedIndexes.get(index);
+    if (!replacement) return;
+
+    // Дві групи з однаковою назвою і майже однаковими цифрами (різниця в округленні)
+    // показуємо як один продукт: залишаємо цифри більшої групи.
+    const existingPosition = typicalByIdentity.get(replacement.catalogIdentity);
+    if (existingPosition === undefined) {
+      typicalByIdentity.set(replacement.catalogIdentity, result.length);
+      result.push(replacement);
+      return;
+    }
+    const existing = result[existingPosition];
+    const [major, minor] = replacement.typicalValueSources.count > existing.typicalValueSources.count
+      ? [replacement, existing]
+      : [existing, replacement];
+    const merged = {
+      ...major,
+      aliases: normalizeProductAliases([...major.aliases, ...minor.aliases]),
+      searchAliases: normalizeProductAliases([...major.searchAliases, ...minor.searchAliases]),
+      typicalValueSources: {
+        brands: normalizeProductAliases([...major.typicalValueSources.brands, ...minor.typicalValueSources.brands]),
+        stores: normalizeProductAliases([...major.typicalValueSources.stores, ...minor.typicalValueSources.stores]),
+        count: major.typicalValueSources.count + minor.typicalValueSources.count
+      }
+    };
+    merged.searchText = buildSearchText(merged);
+    result[existingPosition] = merged;
+    groupCount -= 1;
+    removedCount += 1;
+  });
+
+  return { products: result, groupCount, removedCount };
 }

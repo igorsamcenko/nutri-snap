@@ -63,6 +63,35 @@ const BARCODE_SCHEMA = {
   additionalProperties: false
 };
 
+const PACKAGING_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    calories: { type: ['number', 'null'] },
+    protein: { type: ['number', 'null'] },
+    fat: { type: ['number', 'null'] },
+    carbs: { type: ['number', 'null'] },
+    weight: { type: 'number' },
+    ingredients: { type: ['string', 'null'] },
+    dataQuality: { type: 'string', enum: ['label_read', 'insufficient'] },
+    needsManualNutrition: { type: 'boolean' },
+    warning: { type: 'string' }
+  },
+  required: [
+    'name',
+    'calories',
+    'protein',
+    'fat',
+    'carbs',
+    'weight',
+    'ingredients',
+    'dataQuality',
+    'needsManualNutrition',
+    'warning'
+  ],
+  additionalProperties: false
+};
+
 const SMART_SEARCH_SCHEMA = {
   type: 'object',
   properties: {
@@ -331,6 +360,54 @@ export async function detectBarcodeFromImageWithOpenAI(base64Data, apiKey, model
   );
 
   return result.barcode;
+}
+
+export async function analyzeProductPackagingImageWithOpenAI(base64Data, apiKey, modelName = 'gpt-4o', proxyUrl = '') {
+  const base64ImageBytes = await downscaleImageToBase64(base64Data, 1600);
+  const promptText = `
+    Це фото етикетки продукту харчування з таблицею харчової цінності.
+    Зчитай тільки те, що видно на етикетці. НЕ ВИГАДУЙ і не підставляй загальні знання про бренд.
+    - name: назва продукту разом з брендом, як на упаковці.
+    - calories, protein, fat, carbs: значення НА 100 г (або 100 мл) продукту. Якщо на етикетці лише значення на порцію і вказано вагу порції, перерахуй на 100 г.
+    - weight: вага упаковки в грамах, якщо видно, інакше 100.
+    - Якщо таблиця не читається чітко, поверни calories/protein/fat/carbs як null, dataQuality "insufficient", needsManualNutrition true.
+    - Якщо все прочитано, dataQuality "label_read", needsManualNutrition false.
+    - warning: коротке попередження українською.
+  `;
+
+  const result = await requestOpenAIResponse(
+    modelName,
+    [
+      {
+        role: 'user',
+        content: [
+          { type: 'input_text', text: promptText },
+          { type: 'input_image', image_url: toImageUrl(base64ImageBytes) }
+        ]
+      }
+    ],
+    apiKey,
+    'packaging_label_result',
+    PACKAGING_SCHEMA,
+    1200,
+    proxyUrl,
+    {
+      timeoutMs: AI_PHOTO_REQUEST_TIMEOUT_MS,
+      timeoutMessage: AI_PHOTO_REQUEST_TIMEOUT_MESSAGE
+    }
+  );
+
+  return getValidatedAiNutritionResult({
+    ...result,
+    ingredients: result.ingredients || '',
+    dataQuality: result.dataQuality || 'insufficient',
+    needsManualNutrition: Boolean(result.needsManualNutrition),
+    warning: result.warning || 'Використовуйте тільки дані, які видно на етикетці.'
+  }, {
+    allowedDataQualities: ['label_read', 'insufficient'],
+    defaultDataQuality: 'insufficient',
+    requireNeedsManualNutrition: true
+  });
 }
 
 export async function searchSmartProductsWithOpenAI(query, apiKey, modelName = 'gpt-4o', proxyUrl = '') {

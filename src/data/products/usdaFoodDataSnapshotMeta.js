@@ -4,7 +4,7 @@ export const USDA_FOOD_DATA_SNAPSHOT_META = {
   count: 13156,
   inputCount: 13588,
   skippedCount: 269,
-  combinedCount: 16739,
+  combinedCount: 16537,
   datasetCounts: {"foundation":95,"fndds":5426,"sr-legacy":7635},
   sourceUrl: 'https://fdc.nal.usda.gov/'
 };

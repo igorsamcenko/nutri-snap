@@ -5,7 +5,7 @@ import { everydayUkrainianProducts } from './everydayUkrainianProducts.js';
 import { expandedUkrainianProducts } from './expandedUkrainianProducts.js';
 import { importedProducts } from './importedProducts.js';
 import { retailUkrainianProducts } from './retailUkrainianProducts.js';
-import { buildProductCatalog } from './catalogPipeline.js';
+import { buildProductCatalog, collapseTypicalValueDuplicates } from './catalogPipeline.js';
 
 const rawProductCatalog = [
   ...ukrainianProductSeeds,
@@ -18,9 +18,15 @@ const rawProductCatalog = [
 ];
 
 const catalogBuild = buildProductCatalog(rawProductCatalog);
+const typicalValuesBuild = collapseTypicalValueDuplicates(catalogBuild.products);
 
-export const productCatalog = catalogBuild.products;
-export const catalogDiagnostics = catalogBuild.diagnostics;
+export const productCatalog = typicalValuesBuild.products;
+export const catalogDiagnostics = {
+  ...catalogBuild.diagnostics,
+  outputCount: typicalValuesBuild.products.length,
+  typicalValueGroupCount: typicalValuesBuild.groupCount,
+  typicalValueRemovedCount: typicalValuesBuild.removedCount
+};
 export { normalizeProductSearchText } from './catalogPipeline.js';
 export {
   ALL_PRODUCT_TYPES,

@@ -26,7 +26,7 @@ describe('local product catalogue metadata', () => {
     expect(unsourcedProducts.length).toBeGreaterThan(0);
     expect(unsourcedProducts.every(product => (
       product.confidence === null
-      && product.dataQuality === 'reference'
+      && ['reference', 'typical'].includes(product.dataQuality)
       && product.warning
     ))).toBe(true);
   });
@@ -40,6 +40,18 @@ describe('local product catalogue metadata', () => {
     const identities = productCatalog.map(getCatalogIdentity);
     expect(new Set(identities).size).toBe(productCatalog.length);
     expect(new Set(productCatalog.map(product => product.id)).size).toBe(productCatalog.length);
+  });
+
+  it('collapses same-name copies with identical typical values into one product', () => {
+    const kefirs = productCatalog.filter(product => normalizeProductSearchText(product.name) === normalizeProductSearchText('Кефір 2.5%'));
+
+    expect(kefirs).toHaveLength(1);
+    expect(kefirs[0]).toMatchObject({ brand: 'Типові значення', supermarket: '', dataQuality: 'typical', confidence: null });
+    expect(kefirs[0].typicalValueSources.count).toBeGreaterThan(1);
+    expect(kefirs[0].searchText).toContain('атб');
+    expect(kefirs[0].searchText).toContain('своя лінія');
+    expect(catalogDiagnostics.typicalValueGroupCount).toBeGreaterThan(0);
+    expect(productCatalog.filter(product => product.dataQuality === 'typical').every(product => product.warning)).toBe(true);
   });
 
   it('builds searchable text from aliases and normalizes punctuation', () => {
