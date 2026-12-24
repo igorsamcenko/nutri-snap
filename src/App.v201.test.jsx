@@ -52,6 +52,7 @@ describe('NutriSnap 2.0.1', () => {
   });
 
   it('explains why the AI search cannot start without a key', async () => {
+    localStorage.setItem('nutrisnap_scanmode', 'mock');
     const { container } = render(<App />);
     fireEvent.click(container.querySelector('.scan-fab'));
     fireEvent.change(screen.getByLabelText('Пошук продуктів'), { target: { value: 'гречки' } });

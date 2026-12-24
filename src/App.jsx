@@ -479,12 +479,12 @@ export default function App() {
 
   const acknowledgeAiPhotoNotice = () => {
     setAiPhotoNoticeAccepted(true);
-    showToast("Попередження збережено. Ви можете користуватися фото-аналізом.", "info");
+    showToast("Готово, тепер можна фотографувати їжу.", "info");
   };
 
   const ensureAiPhotoNoticeAccepted = () => {
     if (aiPhotoNoticeAccepted) return true;
-    showToast("Перед фото-аналізом підтвердьте коротке попередження про AI-оцінку.", "warning", { duration: 5000 });
+    showToast("Спершу прочитай коротке попередження про фото й натисни «Зрозуміло».", "warning", { duration: 5000 });
     return false;
   };
 

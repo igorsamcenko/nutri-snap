@@ -52,8 +52,6 @@ afterEach(() => {
 async function openBarcodeNotFoundForm(container) {
   fireEvent.click(container.querySelector('.scan-fab'));
   fireEvent.click(screen.getByRole('button', { name: /Штрих-код/ }));
-  await new Promise(resolve => setTimeout(resolve, 400));
-  fireEvent.click(screen.getByRole('button', { name: /Увімкнути камеру/ }));
   const barcodeInput = await screen.findByPlaceholderText('Цифри під штрихкодом');
   fireEvent.change(barcodeInput, { target: { value: BARCODE } });
   fireEvent.submit(barcodeInput.closest('form'));
