@@ -39,7 +39,7 @@ export default class ErrorBoundary extends Component {
           gap: '16px',
           padding: '24px',
           textAlign: 'center',
-          background: '#0b0f19',
+          background: '#0e1513',
           color: '#e5e7eb',
           fontFamily: 'system-ui, -apple-system, sans-serif'
         }}

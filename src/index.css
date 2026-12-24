@@ -1,9 +1,9 @@
 
 :root {
   /* Dark Theme Palette (Default) — "Aurora Glass" */
-  --bg-dark: #0b0f19;
+  --bg-dark: #0e1513;
   --bg-dark-card: rgba(20, 26, 42, 0.55);
-  --bg-dark-card-solid: #141a2a;
+  --bg-dark-card-solid: #16201d;
   --text-dark-primary: #f8fafc;
   --text-dark-secondary: #a8b3c7;
   --text-dark-muted: #7b879b;
@@ -247,7 +247,7 @@ body.light-mode .app-container::after {
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid var(--border-dark);
-  background: rgba(11, 15, 25, 0.8);
+  background: rgba(14, 21, 19, 0.8);
   backdrop-filter: blur(10px);
   z-index: 10;
 }
@@ -810,7 +810,7 @@ body.light-mode .nav-item:hover {
   height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  background: linear-gradient(160deg, #0e1513 0%, #16201d 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1012,7 +1012,7 @@ body.light-mode .nav-item:hover {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(11, 15, 25, 0.85);
+  background: rgba(14, 21, 19, 0.85);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1065,7 +1065,7 @@ body.light-mode .nav-item:hover {
   bottom: var(--camera-actions-bottom);
   min-height: 86px;
   padding: 8px 18px;
-  background: rgba(11, 15, 25, 0.82);
+  background: rgba(14, 21, 19, 0.82);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   display: flex;
@@ -1083,7 +1083,7 @@ body.light-mode .nav-item:hover {
   bottom: var(--camera-actions-bottom);
   left: 14px;
   right: 14px;
-  background: rgba(11, 15, 25, 0.85);
+  background: rgba(14, 21, 19, 0.85);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   padding: 12px 14px;
@@ -1188,7 +1188,7 @@ body.light-mode .nav-item:hover {
   bottom: 0;
   left: 0;
   width: 100%;
-  background: #141a2a;
+  background: #16201d;
   border-top-left-radius: 32px;
   border-top-right-radius: 32px;
   border-top: 1px solid var(--border-dark);
@@ -2244,7 +2244,7 @@ body.light-mode .scanner-sub-tab {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  background: #0b0f19;
+  background: var(--page);
 }
 
 body.light-mode .barcode-scanner-container {
@@ -2621,7 +2621,7 @@ body.light-mode .category-empty-placeholder {
 }
 
 .category-select {
-  background: #1e293b;
+  background: #16201d;
   border: 1px solid var(--border-dark);
   color: white;
   padding: 6px 12px;
@@ -2746,7 +2746,7 @@ body.light-mode .backup-btn-import:hover {
   pointer-events: auto;
   max-width: none;
   margin: 0 auto;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(22, 32, 29, 0.92);
   backdrop-filter: blur(14px);
 }
 
@@ -3013,7 +3013,7 @@ body.light-mode .favorite-meal-weight {
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(22, 32, 29, 0.8);
   backdrop-filter: blur(12px) saturate(180%);
   -webkit-backdrop-filter: blur(12px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -3098,7 +3098,7 @@ body.light-mode .toast-action-btn:hover {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: rgba(15, 23, 42, 0.94);
+  background: rgba(22, 32, 29, 0.96);
   border: 1px solid rgba(16, 185, 129, 0.28);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
   color: var(--text-dark-primary);
@@ -3228,7 +3228,7 @@ body.light-mode .btn-back-header:hover {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  background: #0b0f19;
+  background: var(--page);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -3237,7 +3237,7 @@ body.light-mode .btn-back-header:hover {
   flex-shrink: 0;
 }
 body.light-mode .search-db-container {
-  background: #f8fafc;
+  background: var(--page);
 }
 
 .search-input-wrapper {
@@ -3702,7 +3702,7 @@ body.light-mode .autocomplete-item:hover {
 }
 
 .modal-content.glassmorphic-modal {
-  background: rgba(20, 26, 42, 0.75);
+  background: rgba(22, 32, 29, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 28px;
   width: 100%;
@@ -4209,7 +4209,7 @@ body.light-mode .analytics-bar-col.today .analytics-bar-day { color: #059669; }
   margin: 0;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(22, 32, 29, 0.86);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -4613,4 +4613,221 @@ body.light-mode .dark-stage .ai-photo-notice button {
   background: rgba(251, 191, 36, 0.22);
   border-color: rgba(251, 191, 36, 0.5);
   color: #fffbeb;
+}
+
+
+/* ============================================================================
+   Пошук і введення з відкритою клавіатурою
+   ============================================================================ */
+.search-input-wrapper {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.search-input-field {
+  flex: 1;
+  min-width: 0;
+  padding-right: 48px;
+}
+
+.search-icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+.search-clear {
+  margin-left: -50px;
+  color: var(--ui-muted);
+}
+
+.search-mode > .app-header,
+.search-mode .camera-view-container > .app-header,
+.search-mode .ns-recipes,
+.search-mode .search-status,
+.search-mode .filter-chips-container,
+.search-mode .ns-filter,
+.keyboard-open .app-container > .app-header,
+.keyboard-open .bottom-nav,
+.keyboard-open .scan-fab {
+  display: none !important;
+}
+
+.search-mode,
+.keyboard-open .app-container {
+  position: fixed;
+  top: var(--visible-top, 0px);
+  right: 0;
+  bottom: auto;
+  left: 0;
+  margin-inline: auto;
+  height: var(--visible-height, 100dvh);
+  min-height: 0;
+}
+
+.search-mode .search-db-container {
+  padding: env(safe-area-inset-top, 0px) 0 0;
+}
+
+.search-mode .search-input-wrapper {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 60px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 12px 6px 4px;
+  background: var(--page);
+}
+
+.search-mode .search-input-field {
+  height: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding-block: 8px;
+}
+
+.search-mode .search-input-field:focus,
+.search-mode .search-input-field:focus-visible {
+  outline: 2px solid var(--color-calories);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.search-mode .recent-foods {
+  margin: 0 12px 10px;
+}
+
+.search-mode .search-results-list {
+  gap: 4px;
+  padding: 0 12px 12px;
+}
+
+.search-mode .search-more {
+  order: 1;
+}
+
+/* Рядок сталої висоти: щонайменше три вміщаються навіть на 250 пікселях. */
+.search-mode .search-food-item {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-radius: 14px;
+}
+
+.search-mode .search-food-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-mode .search-food-content > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-mode .search-food-actions .search-brand-badge:not(.search-usage-badge) {
+  display: none;
+}
+
+/* Цифри штрихкоду: над клавіатурою лишаємо «Назад» і саме поле. */
+.keyboard-open .dark-stage .add-food-context,
+.keyboard-open .dark-stage .scanner-sub-tabs,
+.keyboard-open .camera-placeholder:has(.barcode-manual) > :not(.barcode-manual) {
+  display: none !important;
+}
+
+.keyboard-open .camera-placeholder {
+  padding: 76px 20px 12px;
+}
+
+.keyboard-open .camera-placeholder::before {
+  display: none;
+}
+
+.keyboard-open .camera-placeholder .barcode-manual {
+  margin-top: 0;
+}
+
+/* Порція: назва, вага, калорії та кнопка вміщаються над клавіатурою. */
+.keyboard-open .food-portion-dialog {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  margin-block: 0;
+  height: var(--visible-height, 100dvh);
+  max-height: var(--visible-height, 100dvh);
+  border-radius: 0;
+}
+
+.keyboard-open .portion-form {
+  padding: 8px 14px;
+}
+
+.keyboard-open .portion-heading {
+  align-items: center;
+}
+
+.keyboard-open .portion-heading h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keyboard-open .portion-heading p,
+.keyboard-open .portion-heading > div > span,
+.keyboard-open .portion-date,
+.keyboard-open .portion-field,
+.keyboard-open .portion-presets,
+.keyboard-open .portion-macros,
+.keyboard-open .portion-basis,
+.keyboard-open .portion-ingredients,
+.keyboard-open .portion-secondary-actions,
+.keyboard-open .portion-add-more {
+  display: none;
+}
+
+.keyboard-open .portion-weight-control input {
+  padding-block: 5px;
+  font-size: 24px;
+}
+
+.keyboard-open .portion-total {
+  margin-top: 6px;
+  padding: 6px 14px;
+}
+
+.keyboard-open .portion-total strong {
+  font-size: 20px;
+}
+
+.keyboard-open .portion-footer {
+  padding-top: 6px;
+}
+
+/* Форма свого продукту теж не ховається за клавіатурою. */
+.keyboard-open .modal-backdrop {
+  top: var(--visible-top, 0px);
+  height: var(--visible-height, 100dvh);
+  padding-block: 4px;
+}
+
+.keyboard-open .modal-content.glassmorphic-modal {
+  max-height: 100%;
+  padding-block: 12px;
 }

@@ -30,8 +30,8 @@
   ],
   "start_url": "/nutri-snap/",
   "scope": "/nutri-snap/",
-  "background_color": "#0b0f19",
-  "theme_color": "#0b0f19",
+  "background_color": "#0e1513",
+  "theme_color": "#0e1513",
   "display": "standalone",
   "orientation": "portrait"
 }

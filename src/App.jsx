@@ -186,13 +186,13 @@ import {
   gramsPerKg,
 } from './utils/macroTargets';
 import { getRecentFoods } from './selectors/recentFoods';
+import { useVisibleArea } from './hooks/useVisibleArea';
 import './usability.css';
 import './suite.css';
 
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
 const MAX_LOCAL_SEARCH_RESULTS = 80;
-const MAX_SEARCH_SUGGESTIONS = 6;
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 const AMERICAN_FOODS_TOGGLE = { id: 'american-foods-toggle' };
 const BarcodeScanner = React.lazy(() => import('./components/BarcodeScanner'));
@@ -368,6 +368,8 @@ const QuickPortionButtons = ({ baseWeight, name, currentWeight, preferredWeight,
 
 
 export default function App() {
+  useVisibleArea();
+
   // --- Global States ---
   const [activeTab, setActiveTab] = useState('dashboard');
   const content = useRef(null);
@@ -407,7 +409,9 @@ export default function App() {
   const [isSearchingExternal, setIsSearchingExternal] = useState(false);
   const [isSearchingAI, setIsSearchingAI] = useState(false);
   const [isAIEstimating, setIsAIEstimating] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
+  // Поки шукаємо, на екрані лишаються тільки поле й результати: з клавіатурою місця обмаль.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchContainerRef = useRef(null);
   const [isNativeScannerSupported] = useState(() => 'BarcodeDetector' in window);
   const externalSearchCacheRef = useRef(new Map());
   const externalSearchRequestIdRef = useRef(0);
@@ -769,6 +773,7 @@ export default function App() {
 
   const finishFoodSearch = () => {
     stopCamera();
+    setSearchOpen(false);
     setSelectedSearchFood(null);
     setPreselectedCategory(null);
     setActiveTab(previousTab === 'scanner' ? 'dashboard' : previousTab || 'dashboard');
@@ -2179,6 +2184,7 @@ export default function App() {
   // Обробка пошуку продукту за штрих-кодом
   const handleBarcodeSearch = async (e) => {
     if (e) e.preventDefault();
+    document.activeElement?.blur();
     if (!barcodeInput.trim()) {
       setBarcodeError("Будь ласка, введіть штрих-код.");
       return;
@@ -2774,11 +2780,6 @@ export default function App() {
     if (selectedCategoryFilter === 'Супермаркети') return true;
     return false;
   }), [aiSearchFoods, selectedCategoryFilter, selectedProductType]);
-
-  const searchSuggestions = useMemo(() => {
-    if (searchTokens.length === 0 || normalizedSearchQuery.length === 1 || !showSuggestions) return [];
-    return rankedSearchFoods.slice(0, MAX_SEARCH_SUGGESTIONS);
-  }, [normalizedSearchQuery.length, rankedSearchFoods, searchTokens.length, showSuggestions]);
 
   const databaseStats = useMemo(() => {
     const sourceCounts = [...productCatalog, ...extendedProductCatalog].reduce((acc, food) => {
@@ -3392,8 +3393,10 @@ export default function App() {
 
 
 
+  const searchMode = searchOpen && activeTab === 'scanner' && scannerMode === 'search';
+
   return (
-    <div className="app-container">
+    <div className={`app-container ${searchMode ? 'search-mode' : ''}`}>
       {isBarcodeLiveScannerOpen && (
         <Suspense fallback={(
           <div className="barcode-scanner-overlay">
@@ -3831,7 +3834,7 @@ export default function App() {
         )}
 
         {activeTab === 'scanner' && (
-          <div className={`camera-view-container ${scannerMode === 'search' ? '' : 'dark-stage'}`} style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
+          <div className={`camera-view-container ${scannerMode === 'search' ? '' : 'dark-stage'}`} style={{ background: scannerMode === 'search' ? 'var(--page)' : '#0e1513' }}>
             {/* Top Bar on camera view */}
             <div className="app-header" style={{ position: scannerMode === 'search' ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
               <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -3845,7 +3848,7 @@ export default function App() {
                     margin: 0, 
                     padding: '8px 16px', 
                     borderRadius: '12px', 
-                    background: scannerMode === 'search' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(255, 255, 255, 0.1)', 
+                    background: scannerMode === 'search' ? 'var(--ui-accent-soft)' : 'rgba(255, 255, 255, 0.1)', 
                     color: scannerMode === 'search' ? 'var(--color-accent)' : 'white', 
                     border: 'none' 
                   }}
@@ -4546,7 +4549,7 @@ export default function App() {
                   )}
 
                   {barcodeNotFound && (
-                    <div className="scan-result-card" style={{ zIndex: 100, background: 'rgba(30, 41, 59, 0.7)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                    <div className="scan-result-card" style={{ zIndex: 100, background: 'rgba(22, 32, 29, 0.96)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
                       <button 
                         onClick={() => {
                           setBarcodeNotFound(null);
@@ -4630,94 +4633,64 @@ export default function App() {
             )}
 
             {scannerMode === 'search' && (
-              <div className="search-db-container">
+              <div className="search-db-container" ref={searchContainerRef}>
                 {extendedCatalogStatus === 'loading' && (
-                  <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
+                  <div role="status" className="search-status" style={{ marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
                     Завантажуємо розширену локальну базу продуктів...
                   </div>
                 )}
                 {extendedCatalogStatus === 'error' && (
-                  <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: '#f59e0b' }}>
+                  <div role="status" className="search-status" style={{ marginBottom: '12px', fontSize: '12px', color: '#f59e0b' }}>
                     Розширена база тимчасово недоступна. Основний каталог і пошук у мережі працюють.
                   </div>
                 )}
                 {/* Search Input Box */}
-                <div className="search-input-wrapper" style={{ position: 'relative' }}>
+                <div className="search-input-wrapper">
+                  {searchMode && (
+                    <button
+                      type="button"
+                      className="search-icon-button"
+                      aria-label="Вийти з пошуку"
+                      onClick={() => {
+                        document.activeElement?.blur();
+                        setSearchOpen(false);
+                      }}
+                    >
+                      <ChevronLeft size={24} />
+                    </button>
+                  )}
                   <input
                     type="text"
                     className="search-input-field"
-                    placeholder="Назва продукту або бренд"
+                    placeholder={searchMode ? `${searchMealCategory}: назва або бренд` : 'Назва продукту або бренд'}
                     aria-label="Пошук продуктів"
+                    autoComplete="off"
+                    enterKeyHint="search"
                     value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setShowSuggestions(true);
+                    onChange={event => {
+                      setSearchQuery(event.target.value);
+                      if (searchContainerRef.current) searchContainerRef.current.scrollTop = 0;
                     }}
-                    onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.target.blur();
-                        setShowSuggestions(false);
+                    onFocus={() => setSearchOpen(true)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') event.target.blur();
+                      if (event.key === 'Escape') {
+                        event.target.blur();
+                        setSearchOpen(false);
                       }
                     }}
                   />
-
-                  {/* Autocomplete Suggestions Dropdown */}
-                  {(() => {
-                    if (searchSuggestions.length === 0) return null;
-
-                    return (
-                      <div className="autocomplete-dropdown" style={{
-                        position: 'absolute',
-                        top: 'calc(100% - 4px)',
-                        left: '16px',
-                        right: '16px',
-                        background: theme === 'light' ? '#ffffff' : '#1e293b',
-                        borderRadius: '16px',
-                        boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3)',
-                        border: theme === 'light' ? '1px solid #e2e8f0' : '1px solid #334155',
-                        zIndex: 110,
-                        maxHeight: '220px',
-                        overflowY: 'auto'
-                      }}>
-                        {searchSuggestions.map(food => (
-                          <div
-                            key={food.id}
-                            className="autocomplete-item"
-                            onClick={() => {
-                              selectSearchFood(food);
-                              setSearchQuery(''); // clear query so dropdown disappears
-                              setShowSuggestions(false);
-                            }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '10px',
-                              padding: '12px 16px',
-                              cursor: 'pointer',
-                              borderBottom: theme === 'light' ? '1px solid #f1f5f9' : '1px solid #334155',
-                              fontSize: '14px',
-                              textAlign: 'left'
-                            }}
-                          >
-                            <span style={{ fontSize: '18px' }}>{food.icon || '🥗'}</span>
-                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                              <span style={{ 
-                                fontWeight: 600, 
-                                color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' 
-                              }}>
-                                {getFoodDisplayName(food)}
-                              </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {food.displayName ? `${food.name} • ` : ''}{shouldShowBrandPrefix(food, false) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="search-icon-button search-clear"
+                      aria-label="Очистити пошук"
+                      onPointerDown={event => event.preventDefault()}
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <X size={20} />
+                    </button>
+                  )}
                 </div>
 
                 <div className="ns-recipes">
@@ -4754,7 +4727,7 @@ export default function App() {
                 )}
 
                 {searchQuery.trim().length >= 3 && ['Усі', 'Супермаркети'].includes(selectedCategoryFilter) && (
-                  <div style={{ padding: '0 16px 10px' }}>
+                  <div className="search-more" style={{ padding: '0 16px 10px' }}>
                     <button
                       type="button"
                       className="btn-primary"
@@ -4800,7 +4773,7 @@ export default function App() {
 
                 {/* AI Smart Search Button */}
                 {searchQuery.trim().length >= 2 && (
-                  <div style={{ padding: '0 16px 12px' }}>
+                  <div className="search-more" style={{ padding: '0 16px 12px' }}>
                     <button
                       className="btn-primary"
                       onClick={() => triggerAISmartSearch(searchQuery)}
