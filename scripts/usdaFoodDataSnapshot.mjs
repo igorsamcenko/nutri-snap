@@ -591,7 +591,7 @@ export function normalizeUsdaFood(food = {}, dataset = USDA_DATASETS[0]) {
     sourceUpdatedAt: dataset.date,
     dataQuality: 'database',
     confidence: null,
-    warning: 'Дані USDA FoodData Central на 100 г. Перевірте опис продукту та стан приготування.'
+    warning: 'Дані USDA FoodData Central на 100 г. Перевір опис продукту та стан приготування.'
   };
 }
 
@@ -688,7 +688,7 @@ export const usdaFoodDataSnapshot = rows.map(([
   sourceUpdatedAt: DATASETS[datasetKey].date,
   dataQuality: 'database',
   confidence: null,
-  warning: 'Дані USDA FoodData Central на 100 г. Перевірте опис продукту та стан приготування.'
+  warning: 'Дані USDA FoodData Central на 100 г. Перевір опис продукту та стан приготування.'
 }));
 `;
 }

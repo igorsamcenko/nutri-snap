@@ -107,7 +107,7 @@ describe('typing with the keyboard open', () => {
     const dialog = screen.getByRole('dialog');
     focus(dialog.querySelector('#portion-grams'));
     setKeyboard(SMALL);
-    ['.portion-weight-control', '.portion-total', '.portion-footer .daily-add'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(true));
-    ['.portion-presets', '.portion-macros', '.portion-add-more'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(false));
+    ['.portion-weight-control', '.portion-total', '.portion-macros', '.portion-footer .daily-add'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(true));
+    ['.portion-presets', '.portion-add-more'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(false));
   });
 });

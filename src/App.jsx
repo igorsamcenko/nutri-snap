@@ -1752,7 +1752,7 @@ export default function App() {
     const verifiedProduct = product.source === "openfoodfacts"
       ? {
           ...product,
-          warning: product.warning || "Дані взято з Open Food Facts. Перед додаванням звірте їх з етикеткою."
+          warning: product.warning || "Дані взято з Open Food Facts. Перед додаванням звір їх з етикеткою."
         }
       : product;
     setBarcodeCandidateProduct(null);
@@ -2019,7 +2019,7 @@ export default function App() {
       setFallbackFat(String(labelResult.fat));
       setFallbackCarbs(String(labelResult.carbs));
       setFallbackFromLabel(true);
-      showToast("КБЖВ на 100 г зчитано з етикетки. Звірте цифри перед збереженням.", "success");
+      showToast("КБЖВ на 100 г зчитано з етикетки. Звір цифри перед збереженням.", "success");
     } catch (err) {
       console.error("Помилка зчитування етикетки:", err);
       showToast(err.message || "Не вдалося зчитати етикетку. Введи КБЖВ вручну.", "error");
@@ -3121,7 +3121,7 @@ export default function App() {
     const file = e.target.files[0];
     if (!file) return;
     
-    if (!window.confirm("Увага! Імпорт резервної копії повністю замінить твої поточні дані (історію страв, споживання води, налаштування та профіль). Бажаєте продовжити?")) {
+    if (!window.confirm("Увага! Імпорт резервної копії повністю замінить твої поточні дані (історію страв, споживання води, налаштування та профіль). Хочеш продовжити?")) {
       e.target.value = '';
       return;
     }
@@ -4797,12 +4797,12 @@ export default function App() {
                       {isSearchingAI ? (
                         <>
                           <RefreshCw className="spin" size={16} />
-                          <span>ШІ генерує найкращі варіанти...</span>
+                          <span>Шукаю варіанти через ШІ…</span>
                         </>
                       ) : (
                         <>
                           <Sparkles size={16} />
-                          <span>🔮 Знайти сорти та варіанти через ШІ</span>
+                          <span>Знайти сорти та варіанти через ШІ</span>
                         </>
                       )}
                     </button>
@@ -4882,7 +4882,7 @@ export default function App() {
                   {isSearchingAI && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px', fontSize: '13px', color: '#a855f7' }}>
                       <RefreshCw className="spin" size={14} />
-                      <span>ШІ генерує найкращі варіанти...</span>
+                      <span>Шукаю варіанти через ШІ…</span>
                     </div>
                   )}
 
@@ -4957,7 +4957,7 @@ export default function App() {
                                 {getFoodDisplayName(food)}
                               </span>
                               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {food.displayName ? `${food.name} • ` : ''}{food.productType} • {shouldShowBrandPrefix(food, !!food.supermarket) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
+                                {[getFoodNutritionLabel(food), shouldShowBrandPrefix(food, !!food.supermarket) && food.brand, food.displayName && food.name, food.productType].filter(Boolean).join(' • ')}
                               </span>
                             </div>
                             <div className="search-food-actions">
@@ -4982,8 +4982,6 @@ export default function App() {
                               )}
                               {food.supermarket ? (
                                 <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket}</span>
-                              ) : food.brand ? (
-                                <span className="search-brand-badge">{food.brand}</span>
                               ) : null}
                             </div>
                           </div>
@@ -5044,7 +5042,7 @@ export default function App() {
                               {food.name}
                             </span>
                             <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                              {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}{food.calories} ккал / 100 г · дані Open Food Facts
+                              {[`${food.calories} ккал / 100 г`, shouldShowBrandPrefix(food, true) && food.brand, 'Open Food Facts'].filter(Boolean).join(' • ')}
                             </span>
                           </div>
                           <div className="search-food-actions">
@@ -6884,7 +6882,7 @@ export default function App() {
               />
               {fallbackFromLabel && (
                 <div role="status" style={{ fontSize: '12px', color: 'var(--text-dark-muted)', textAlign: 'left', lineHeight: '1.4' }}>
-                  Цифри зчитано з етикетки на 100 г. Звірте їх з упаковкою і за потреби виправте.
+                  Цифри зчитано з етикетки на 100 г. Звір їх з упаковкою і за потреби виправ.
                 </div>
               )}
               <div className="settings-group" style={{ textAlign: 'left' }}>

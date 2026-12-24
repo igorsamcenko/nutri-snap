@@ -46,4 +46,19 @@ describe('phone sizes taken from the two constructors', () => {
     expect(parseFloat(look('#portion-grams').fontSize)).toBeGreaterThanOrEqual(16);
     expect(screen.getByRole('button', { name: /Додати й завершити/ })).toBeTruthy();
   });
+
+  it('shows calories, macros and the save button above the keyboard', () => {
+    const food = normalizeFoodItem({ name: 'Гречка суха', calories: 343, protein: 13.3, fat: 3.4, carbs: 71.5, weight: 100 });
+    document.documentElement.classList.add('keyboard-open');
+    const { container } = render(<div className="app-container">
+      <FoodPortionDialog food={food} initialWeight={100} initialCategory="Сніданок" dateLabel="Сьогодні" onSave={vi.fn()} onClose={vi.fn()} />
+    </div>);
+    const display = selector => getComputedStyle(container.querySelector(selector)).display;
+    expect(display('.portion-total')).toBe('flex');
+    expect(display('.portion-macros')).toBe('grid');
+    expect(display('.daily-add')).not.toBe('none');
+    expect(display('.portion-presets')).toBe('none');
+    expect(display('.portion-secondary-actions')).toBe('none');
+    document.documentElement.classList.remove('keyboard-open');
+  });
 });

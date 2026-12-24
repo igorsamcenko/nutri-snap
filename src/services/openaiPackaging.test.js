@@ -32,7 +32,7 @@ describe('analyzeProductPackagingImageWithOpenAI', () => {
       ingredients: 'молоко нормалізоване, закваска',
       dataQuality: 'label_read',
       needsManualNutrition: false,
-      warning: 'Звірте з етикеткою.'
+      warning: 'Звір з етикеткою.'
     });
 
     const result = await analyzeProductPackagingImageWithOpenAI('data:image/jpeg;base64,aW1hZ2U=', 'sk-test', 'gpt-4o');

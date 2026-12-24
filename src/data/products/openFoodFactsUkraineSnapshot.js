@@ -2942,5 +2942,5 @@ export const openFoodFactsUkraineSnapshot = rows.map(([
   sourceUpdatedAt,
   dataQuality: 'database',
   confidence: null,
-  warning: 'Дані Open Food Facts. Перевірте КБЖВ на етикетці конкретного товару.'
+  warning: 'Дані Open Food Facts. Перевір КБЖВ на етикетці конкретного товару.'
 }));

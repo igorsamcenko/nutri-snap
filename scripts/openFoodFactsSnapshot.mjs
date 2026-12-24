@@ -124,7 +124,7 @@ export function normalizeOpenFoodFactsProduct(product = {}) {
     sourceUpdatedAt: getNumber(product.last_modified_t),
     dataQuality: 'database',
     confidence: null,
-    warning: 'Дані Open Food Facts. Перевірте КБЖВ на етикетці конкретного товару.'
+    warning: 'Дані Open Food Facts. Перевір КБЖВ на етикетці конкретного товару.'
   };
 }
 
@@ -186,7 +186,7 @@ export const openFoodFactsUkraineSnapshot = rows.map(([
   sourceUpdatedAt,
   dataQuality: 'database',
   confidence: null,
-  warning: 'Дані Open Food Facts. Перевірте КБЖВ на етикетці конкретного товару.'
+  warning: 'Дані Open Food Facts. Перевір КБЖВ на етикетці конкретного товару.'
 }));
 `;
 }

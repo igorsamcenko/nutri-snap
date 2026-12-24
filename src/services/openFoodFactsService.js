@@ -283,7 +283,7 @@ function normalizeProduct(product) {
     sourceUrl: barcode ? `https://world.openfoodfacts.org/product/${barcode}` : "https://world.openfoodfacts.org",
     dataQuality: "database",
     confidence: null,
-    warning: "Дані взято з Open Food Facts. Перед додаванням звірте КБЖВ з етикеткою.",
+    warning: "Дані взято з Open Food Facts. Перед додаванням звір КБЖВ з етикеткою.",
     cachedAt: Date.now(),
     searchText: normalizeText([
       fullName,

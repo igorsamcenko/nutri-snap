@@ -33,9 +33,9 @@ const VALID_PREPARATION_STATES = new Set([
   'unspecified'
 ]);
 
-const UNSOURCED_WARNING = 'Довідкове усереднене значення. Перевірте КБЖВ на етикетці конкретного продукту.';
+const UNSOURCED_WARNING = 'Довідкове усереднене значення. Перевір КБЖВ на етикетці конкретного продукту.';
 export const TYPICAL_VALUES_LABEL = 'Типові значення';
-const TYPICAL_VALUES_WARNING = 'Типові значення для такого продукту, не з етикетки конкретного бренду чи мережі. Для точності відскануйте штрих-код і сфотографуйте етикетку.';
+const TYPICAL_VALUES_WARNING = 'Типові значення для такого продукту, не з етикетки конкретного бренду чи мережі. Для точності відскануй штрих-код і сфотографуй етикетку.';
 
 export function normalizeProductSearchText(value = '') {
   return String(value)
