@@ -194,3 +194,23 @@ describe('diary food entry', () => {
   });
 });
 
+
+it('keeps a failed portion editable and allows exactly one retry', () => {
+  const { container } = render(<App />);
+  expect(screen.getByText('Налаштувати ціль')).toBeTruthy();
+  fireEvent.click(container.querySelector('.scan-fab'));
+  const dialog = selectFirstFood(container);
+  const save = within(dialog).getByText('Додати й завершити');
+  const original = localStorage.setItem;
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === 'nutrisnap_meals') throw new DOMException('full', 'QuotaExceededError');
+    original(key, value);
+  });
+  fireEvent.click(save);
+  expect(readMeals()).toHaveLength(0);
+  expect(within(dialog).getByRole('alert')).toBeTruthy();
+  write.mockRestore();
+  fireEvent.click(save);
+  expect(readMeals()).toHaveLength(1);
+});

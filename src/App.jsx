@@ -1,3 +1,4 @@
+import { automatic, emptyProfile, restoreProfile, hasTargets } from './utils/targets';
 import React, { Suspense, useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { 
   LayoutDashboard, 
@@ -144,8 +145,7 @@ import {
   getTodayString,
   createMealId,
   formatDateLabel,
-  calculateBMR,
-  getActivityMultiplier
+
 } from './utils';
 import {
   getAiPerformanceNow,
@@ -168,7 +168,6 @@ import {
   applyManualMacroTarget,
   calculateCarbsFromRemainder,
   gramsPerKg,
-  reconcileManualTargets
 } from './utils/macroTargets';
 import { getRecentFoods } from './selectors/recentFoods';
 import './usability.css';
@@ -347,29 +346,7 @@ const QuickPortionButtons = ({ baseWeight, name, currentWeight, preferredWeight,
   );
 };
 
-const calculateAutomaticNutritionTargets = profile => {
-  const weight = Number(profile.weight) || 70;
-  const bmr = calculateBMR(profile.weight, profile.height, profile.age, profile.gender);
-  const tdee = Math.round(bmr * getActivityMultiplier(profile.activityLevel));
-  const targetCalories = profile.goal === 'lose'
-    ? Math.round(tdee * 0.8)
-    : profile.goal === 'gain'
-      ? Math.round(tdee * 1.15)
-      : tdee;
-  const targetProtein = Math.round(weight * (profile.goal === 'lose' ? 2 : 1.8));
-  const targetFat = Math.round(weight * 0.9);
 
-  return {
-    bmr,
-    tdee,
-    targetCalories,
-    targetProtein,
-    targetFat,
-    targetCarbs: Math.max(0, Math.round((targetCalories - targetFat * 9 - targetProtein * 4) / 4)),
-    targetWater: Math.round(weight * 33),
-    targetsMode: 'auto'
-  };
-};
 
 
 
@@ -421,7 +398,7 @@ export default function App() {
   // Дані страв та води (ініціалізація з localStorage)
   const [meals, setMeals] = useLocalStorageState('nutrisnap_meals', []);
   const [waterIntake, setWaterIntake] = useLocalStorageState('nutrisnap_water', {});
-  const [weightLog, setWeightLog] = useLocalStorageState('nutrisnap_weight_log', {});
+  const [weightLog, setWeightLog, syncWeightLog] = useLocalStorageState('nutrisnap_weight_log', {});
   const normalizedMeals = useMemo(() => normalizeMealEntries(meals), [meals]);
 
   // Показувати трекер води (вимкнено за замовчуванням)
@@ -430,41 +407,11 @@ export default function App() {
   // Профіль користувача та цілі КБЖВ
   const [profile, setProfile] = useState(() => {
     try {
-      const saved = localStorage.getItem('nutrisnap_profile');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const migratedProfile = {
-          age: 25,
-          gender: 'male',
-          activityLevel: 'moderate',
-          targetWater: 2100,
-          ...parsed,
-          targetsMode: parsed.targetsMode === 'auto' ? 'auto' : 'manual'
-        };
-        return migratedProfile.targetsMode === 'auto'
-          ? { ...migratedProfile, ...calculateAutomaticNutritionTargets(migratedProfile) }
-          : reconcileManualTargets(migratedProfile);
-      }
-    } catch (e) {
-      console.error("Error reading nutrisnap_profile:", e);
+      return restoreProfile(JSON.parse(localStorage.getItem('nutrisnap_profile')));
+    } catch {
+      return emptyProfile;
     }
-    const defaultProfile = {
-      weight: 70,
-      height: 170,
-      age: 25,
-      gender: 'male',
-      activityLevel: 'moderate',
-      goal: 'maintain',
-      targetCalories: 2000,
-      targetProtein: 150,
-      targetFat: 55,
-      targetCarbs: 225,
-      targetWater: 2100,
-      targetsMode: 'auto'
-    };
-    return { ...defaultProfile, ...calculateAutomaticNutritionTargets(defaultProfile) };
   });
-
   const [weightInput, setWeightInput] = useState(profile.weight || '');
 
   useEffect(() => {
@@ -820,6 +767,7 @@ export default function App() {
 
   // --- Sync to LocalStorage ---
   useEffect(() => {
+    if (profile.targetCalories && !hasTargets(profile)) return;
     safeSetItem('nutrisnap_profile', JSON.stringify(profile));
   }, [profile]);
 
@@ -853,13 +801,18 @@ export default function App() {
   useEffect(() => {
     const handleStorageFull = () => {
       showToast(
-        'Сховище пристрою переповнене. Старі записи можуть не зберігатися — експортуйте резервну копію та видаліть давню історію.',
+        'Не збережено. Звільни місце на пристрої та повтори спробу.',
         'error',
         { duration: 7000 }
       );
     };
     window.addEventListener('nutrisnap-storage-full', handleStorageFull);
-    return () => window.removeEventListener('nutrisnap-storage-full', handleStorageFull);
+    const failed = () => showToast('Не вдалося зберегти дані. Перевір доступ до сховища.', 'error');
+    window.addEventListener('nutrisnap-storage-error', failed);
+    return () => {
+      window.removeEventListener('nutrisnap-storage-full', handleStorageFull);
+      window.removeEventListener('nutrisnap-storage-error', failed);
+    };
   }, []);
 
   useEffect(() => {
@@ -1641,6 +1594,7 @@ export default function App() {
       }
     });
 
+    if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(confirmedResult, finalWeight);
     if (!scanResult.isCustom && !scanResult.isCustomBarcode && !scanResult.isLearned) {
       rememberConfirmedProduct({
@@ -1655,7 +1609,6 @@ export default function App() {
         defaultPortionGrams: finalWeight
       }, scanResult.dataQuality === 'database_match' ? 'ai-photo-local-match' : 'ai-photo');
     }
-    setMeals(prev => [newMeal, ...prev]);
     setPreselectedCategory(null);
     
     showToast(`Страву "${scanResult.name}" додано до щоденника!`, "success");
@@ -1894,10 +1847,10 @@ export default function App() {
         createdAt: customBarcodes[barcode]?.createdAt || now
       };
 
-      setCustomBarcodes(prev => ({
+      if (!setCustomBarcodes(prev => ({
         ...prev,
         [barcode]: updatedProduct
-      }));
+      }))) return;
       setSelectedSearchFood(prev => prev?.isCustomBarcode && prev.barcode === barcode ? { ...updatedProduct, isCustomBarcode: true } : prev);
       setBarcodeResult(prev => prev?.barcode === barcode ? updatedProduct : prev);
       rememberFoodPortion(updatedProduct, defaultWeightVal);
@@ -1914,9 +1867,9 @@ export default function App() {
         createdAt: customFoods.find(food => food.id === customFoodEditTarget.id)?.createdAt || now
       };
 
-      setCustomFoods(prev => prev.map(food => (
+      if (!setCustomFoods(prev => prev.map(food => (
         food.id === customFoodEditTarget.id ? { ...food, ...updatedFood } : food
-      )));
+      )))) return;
       setSelectedSearchFood(prev => prev?.isCustom && prev.id === customFoodEditTarget.id ? { ...updatedFood, isCustom: true } : prev);
       rememberFoodPortion(updatedFood, defaultWeightVal);
       showToast(`"${updatedFood.name}" оновлено у вашій базі.`, "success");
@@ -1931,7 +1884,7 @@ export default function App() {
       createdAt: now
     };
 
-    setCustomFoods(prev => [newFood, ...prev]);
+    if (!setCustomFoods(prev => [newFood, ...prev])) return;
     rememberFoodPortion(newFood, defaultWeightVal);
 
     closeCustomFoodModal();
@@ -2035,10 +1988,10 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
-    setCustomBarcodes(prev => ({
+    if (!setCustomBarcodes(prev => ({
       ...prev,
       [barcodeNotFound]: newProduct
-    }));
+    }))) return;
     rememberFoodPortion(newProduct, defaultWeightVal);
 
     setFallbackName('');
@@ -2277,6 +2230,7 @@ export default function App() {
       }
     });
 
+    if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(barcodeResult, finalWeight);
     if (!barcodeResult.isCustom && !barcodeResult.isCustomBarcode && !barcodeResult.isLearned) {
       rememberConfirmedProduct({
@@ -2289,7 +2243,6 @@ export default function App() {
         per100g
       }, 'barcode');
     }
-    setMeals(prev => [newMeal, ...prev]);
     setPreselectedCategory(null);
     showToast(`Продукт "${barcodeResult.name}" додано до щоденника!`, "success");
     
@@ -2377,6 +2330,7 @@ export default function App() {
     const finalFat = newMeal.fat;
     const finalCarbs = newMeal.carbs;
 
+    if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(food, finalWeight);
     if (
       !food.isCustom &&
@@ -2393,7 +2347,6 @@ export default function App() {
         weight: finalWeight
       }, food.source === 'openfoodfacts' ? 'barcode' : 'ai-search');
     }
-    setMeals(prev => [newMeal, ...prev]);
     setSelectedSearchFood(null);
     setSearchQuery('');
     setSearchMealCategory(category);
@@ -2754,8 +2707,8 @@ export default function App() {
     };
   }, [customFoods, customBarcodes, learnedProducts, extendedProductCatalog]);
   // Оновлення ваги страви з пропорційним перерахунком КБЖВ
-  const handleUpdateMealWeight = (mealId, value) => {
-    setMeals(prevMeals => prevMeals.map(meal => {
+  const handleUpdateMealWeight = (mealId, value, category) => {
+    return setMeals(prevMeals => prevMeals.map(meal => {
       if (meal.id === mealId) {
         const origWeight = Number(meal.originalWeight) || Number(meal.weight) || 200;
         const origCals = Number(meal.originalCalories ?? meal.calories);
@@ -2798,6 +2751,7 @@ export default function App() {
         return {
           ...meal,
           weight: newWeight,
+          ...(category ? { category, mealType: category } : {}),
           ...(meal.totals ? { servingGrams: newWeight, totals: scaledNutrition } : {}),
           calories: scaledNutrition.calories,
           protein: scaledNutrition.protein,
@@ -2899,7 +2853,7 @@ export default function App() {
     if (deletedIndex === -1) return;
 
     const deletedMeal = meals[deletedIndex];
-    setMeals(prev => prev.filter(m => m.id !== id));
+    if (!setMeals(prev => prev.filter(m => m.id !== id))) return;
     showToast(`"${deletedMeal.name}" видалено`, "warning", {
       actionLabel: "Скасувати",
       onAction: () => {
@@ -2921,7 +2875,7 @@ export default function App() {
       repeatedAt: new Date().toISOString()
     });
 
-    setMeals(prev => [repeatedMeal, ...prev]);
+    if (!setMeals(prev => [repeatedMeal, ...prev])) return;
     showToast(`"${sourceMeal.name}" додано ще раз`, "success");
   };
 
@@ -2950,7 +2904,7 @@ export default function App() {
       copiedAt
     });
     
-    setMeals(prev => [...newMeals, ...prev]);
+    if (!setMeals(prev => [...newMeals, ...prev])) return;
     showToast(`Скопійовано ${categoryName} (${newMeals.length} шт.)`, "success");
   };
 
@@ -2963,7 +2917,10 @@ export default function App() {
         return updated;
       }
 
-      const automaticTargets = calculateAutomaticNutritionTargets(updated);
+      const automaticTargets = automatic(updated);
+      if (!automaticTargets) return updated.targetsMode === 'manual' ? updated : {
+        ...updated, targetCalories: '', targetProtein: '', targetFat: '', targetCarbs: '', targetWater: ''
+      };
       if (updated.targetsMode === 'manual') {
         return {
           ...updated,
@@ -2990,7 +2947,11 @@ export default function App() {
   };
 
   const handleUseAutomaticTargets = () => {
-    setProfile(current => ({ ...current, ...calculateAutomaticNutritionTargets(current) }));
+    const targets = automatic(profile);
+    if (!targets) return showToast('Заповни дані дорослого профілю та рівень активності.', 'error');
+    const next = { ...profile, ...targets };
+    if (!safeSetItem('nutrisnap_profile', JSON.stringify(next))) return;
+    setProfile(next);
     showToast("Цілі перераховано за даними профілю", "success");
   };
 
@@ -3001,19 +2962,15 @@ export default function App() {
       return;
     }
     const today = getTodayString();
-    setWeightLog(prev => ({
-      ...prev,
-      [today]: weightNum
-    }));
-    
-    if (window.confirm("Бажаєте автоматично перерахувати цілі калорійності та макросів на основі нової ваги?")) {
-      setProfile(current => {
-        const updated = { ...current, weight: weightNum };
-        return { ...updated, ...calculateAutomaticNutritionTargets(updated) };
-      });
-    } else {
-      setProfile(prev => ({ ...prev, weight: weightNum }));
-    }
+    const updated = { ...profile, weight: weightNum };
+    const targets = automatic(updated);
+    const recalc = targets && window.confirm(`Перерахувати цілі для ${weightNum} кг? Нова ціль — ${targets.targetCalories} ккал. Якщо відмовишся, залишимо попередні цілі.`);
+    const next = recalc ? { ...updated, ...targets } :
+      { ...updated, targetsMode: hasTargets(profile) ? 'manual' : profile.targetsMode };
+    const log = { ...weightLog, [today]: weightNum };
+    if (!safeSetItemsAtomic([['nutrisnap_weight_log', JSON.stringify(log)], ['nutrisnap_profile', JSON.stringify(next)]])) return;
+    syncWeightLog(log);
+    setProfile(next);
     showToast(`Вагу ${weightNum} кг успішно записано на сьогодні!`, "success");
   };
 
@@ -3069,7 +3026,7 @@ export default function App() {
         const restoreData = prepareRestoreData(importedData);
         const restoredLearnedProducts = restoreData.learnedProducts?.slice(0, MAX_LEARNED_PRODUCTS);
         const restoredProfile = restoreData.profile !== undefined
-          ? reconcileManualTargets({ ...profile, ...restoreData.profile })
+          ? restoreProfile(restoreData.profile)
           : undefined;
         const restoredApiKey = restoreData.apiKey !== undefined
           ? String(restoreData.apiKey || '').trim() || DEFAULT_API_KEY
@@ -3428,7 +3385,7 @@ export default function App() {
               </div>
             </div>
 
-            <DailySummary totals={totals} profile={profile} onAdd={() => openFoodSearch()} />
+            <DailySummary totals={totals} profile={profile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
 
             {/* Water Tracker */}
             {showWaterTracker && (
@@ -5242,7 +5199,7 @@ export default function App() {
               )}
             </div>
 
-            <DailySummary totals={totals} profile={profile} onAdd={() => openFoodSearch()} />
+            <DailySummary totals={totals} profile={profile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
 
             {/* List of meals by categories */}
             <div style={{ marginTop: '24px' }}>
@@ -5517,7 +5474,7 @@ export default function App() {
                   {profile.goal === 'lose' ? 'Схуднення' : profile.goal === 'gain' ? 'Набір маси' : 'Підтримка ваги'}
                 </div>
                 <div style={{ fontSize: '13px', color: theme === 'light' ? 'var(--text-light-secondary)' : 'var(--text-dark-secondary)', marginTop: '4px' }}>
-                  {profile.weight ? `${profile.weight} кг` : '—'} · Ціль: {profile.targetCalories} ккал/день
+                  {profile.weight ? `${profile.weight} кг` : '—'} · {hasTargets(profile) ? profile.targetCalories + ' ккал/день' : 'Без цілі'}
                 </div>
               </div>
             </div>
@@ -5529,6 +5486,7 @@ export default function App() {
                 Цілі калорійності та макросів
               </h3>
 
+              <p className="settings-info-text">Автоматичний розрахунок для дорослих 18–90 років, 30–350 кг, 120–230 см. Можна вести щоденник без цілі або вказати власний план нижче.</p>
               <div className="settings-group">
                 <div className="profile-grid-2col">
                   <div className="settings-row">
@@ -5570,6 +5528,7 @@ export default function App() {
                       value={profile.gender}
                       onChange={(e) => handleProfileChange('gender', e.target.value)}
                     >
+                      <option value="">Обери стать</option>
                       <option value="female">Жіноча</option>
                       <option value="male">Чоловіча</option>
                     </select>
@@ -5584,6 +5543,7 @@ export default function App() {
                     value={profile.activityLevel}
                     onChange={(e) => handleProfileChange('activityLevel', e.target.value)}
                   >
+                    <option value="">Обери активність</option>
                     <option value="sedentary">Мінімальна активність</option>
                     <option value="light">Легка активність</option>
                     <option value="moderate">Помірна активність</option>
@@ -5886,12 +5846,12 @@ export default function App() {
                     <div className="analytics-stat-card">
                       <div className="analytics-stat-val" style={{ color: 'var(--color-calories)' }}>{avgCals}</div>
                       <div className="analytics-stat-label">ккал/день</div>
-                      <div className="analytics-stat-sub">{avgCals > 0 ? `${Math.round((avgCals/profile.targetCalories)*100)}% від цілі` : '–'}</div>
+                      <div className="analytics-stat-sub">{avgCals > 0 && profile.targetCalories > 0 ? `${Math.round((avgCals/profile.targetCalories)*100)}% від цілі` : '–'}</div>
                     </div>
                     <div className="analytics-stat-card">
                       <div className="analytics-stat-val" style={{ color: 'var(--color-protein)' }}>{avgProtein}г</div>
                       <div className="analytics-stat-label">білки/день</div>
-                      <div className="analytics-stat-sub">{avgProtein > 0 ? `${Math.round((avgProtein/profile.targetProtein)*100)}% від цілі` : '–'}</div>
+                      <div className="analytics-stat-sub">{avgProtein > 0 && profile.targetProtein > 0 ? `${Math.round((avgProtein/profile.targetProtein)*100)}% від цілі` : '–'}</div>
                     </div>
                     <div className="analytics-stat-card">
                       <div className="analytics-stat-val" style={{ color: '#3b82f6' }}>{avgWater}</div>
@@ -6686,8 +6646,7 @@ export default function App() {
           onFavorite={() => toggleFavoriteMeal(detailItem)}
           onClose={closeMealDetail}
           onSave={(grams, category) => {
-            handleUpdateMealWeight(detailItem.id, grams);
-            setMeals(prev => prev.map(meal => meal.id === detailItem.id ? { ...meal, category, mealType: category } : meal));
+            if (!handleUpdateMealWeight(detailItem.id, grams, category)) return false;
             closeMealDetail();
             showToast('Запис оновлено', 'success');
           }}

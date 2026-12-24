@@ -210,3 +210,24 @@ describe('manual nutrition targets', () => {
     });
   });
 });
+
+it('keeps the chosen targets across reload after declining a weight recalculation', () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(<App />);
+  openProfile();
+  fireEvent.click(screen.getByRole('button', { name: 'Розрахувати цілі за профілем' }));
+  const before = JSON.parse(localStorage.getItem('nutrisnap_profile')).targetCalories;
+  fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80,5' } });
+  fireEvent.click(screen.getByText('Записати на сьогодні'));
+  cleanup();
+  render(<App />);
+  expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toMatchObject({ weight: 80.5, targetCalories: before });
+});
+
+it('does not allocate more energy than the automatic target', () => {
+  localStorage.setItem('nutrisnap_profile', JSON.stringify({ ...legacyProfile, weight: 120, height: 160, age: 60, gender: 'female', activityLevel: 'sedentary', goal: 'lose', targetsMode: 'auto' }));
+  render(<App />);
+  const p = JSON.parse(localStorage.getItem('nutrisnap_profile'));
+  expect(Math.abs(4 * (p.targetProtein + p.targetCarbs) + 9 * p.targetFat - p.targetCalories)).toBeLessThanOrEqual(2);
+  expect(p.targetCarbs).toBeGreaterThan(0);
+});

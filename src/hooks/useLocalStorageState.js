@@ -62,5 +62,10 @@ export default function useLocalStorageState(key, defaultValue, options = {}) {
     return true;
   }, [key, raw]);
 
-  return [state, setState];
+  // Only after a successful atomic write together with other keys.
+  const syncCommitted = useCallback(value => {
+    stateRef.current = value;
+    setInternalState(value);
+  }, []);
+  return [state, setState, syncCommitted];
 }

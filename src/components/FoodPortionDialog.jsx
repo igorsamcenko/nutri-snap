@@ -8,6 +8,7 @@ const parseWeight = value => Number(String(value).replace(',', '.'));
 
 export default function FoodPortionDialog({ food, initialWeight, initialCategory, dateLabel, editing = false, favorite, onFavorite, onEdit, onClose, onSave }) {
   const dialogRef = useRef(null);
+  const [failed, setFailed] = useState(false);
   const submitting = useRef(false);
   const [weight, setWeight] = useState(String(initialWeight || food.weight || 100));
   const [category, setCategory] = useState(initialCategory || 'Сніданок');
@@ -30,7 +31,10 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
   const save = stayOpen => {
     if (!valid || submitting.current) return;
     submitting.current = true;
-    onSave(grams, category, stayOpen);
+    if (onSave(grams, category, stayOpen) === false) {
+      submitting.current = false;
+      setFailed(true);
+    }
   };
 
   return (
@@ -40,6 +44,7 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
           <div><p>{editing ? 'Редагування запису' : 'Додати до щоденника'}</p><h2 id="portion-title">{food.name}</h2>{food.brand && <span>{food.brand}</span>}</div>
           <button type="button" className="portion-icon-button" onClick={onClose} aria-label="Закрити порцію"><X size={22} /></button>
         </div>
+        {failed && <p role="alert">Не вдалося зберегти запис. Перевір вільне місце та повтори спробу.</p>}
         <p className="portion-date">{dateLabel}</p>
         <label className="portion-field">Прийом їжі
           <select aria-label="Прийом їжі" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item}>{item}</option>)}</select>

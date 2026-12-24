@@ -21,7 +21,7 @@ const summary = container => {
   const box = container.querySelector('.daily-summary');
   const eaten = box.querySelector('.daily-energy strong').textContent;
   const macros = [...box.querySelectorAll('.daily-macros strong')].map(s => s.firstChild.textContent.trim());
-  return { eaten: eaten.replace(/\s/g, ''), macros, remaining: box.querySelector('.daily-remaining strong').textContent.replace(/\s/g, ''), ring: box.querySelector('.daily-ring span').textContent };
+  return { eaten: eaten.replace(/\s/g, ''), macros, remaining: box.querySelector('.daily-remaining strong')?.textContent.replace(/\s/g, ''), ring: box.querySelector('.daily-ring span')?.textContent };
 };
 const meal = id => readMeals().find(m => m.id === id);
 
@@ -152,6 +152,10 @@ describe('profile targets (Harris-Benedict revised, as used by the app)', () => 
   it('weight log: recording 80.5 kg saves it for today and recalculates targets after confirm', () => {
     const { container } = render(<App />);
     fireEvent.click([...container.querySelectorAll('.nav-item')].find(b => b.textContent.includes('Профіль')));
+    fireEvent.change(screen.getByLabelText('Зріст профілю, см'), { target: { value: '170' } });
+    fireEvent.change(screen.getByLabelText('Вік профілю'), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText('Стать для розрахунку'), { target: { value: 'male' } });
+    fireEvent.change(screen.getByLabelText('Рівень активності'), { target: { value: 'moderate' } });
     fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80.5' } });
     fireEvent.click(screen.getByText(/Записати/));
     expect(readJSON('nutrisnap_weight_log')[dayOffset(0)]).toBe(80.5);
