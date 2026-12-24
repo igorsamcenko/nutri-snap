@@ -47,7 +47,7 @@ export default function BarcodeScanner({ onDetected, onError, onClose, onFallbac
         setStarting(false);
         onErrorRef.current?.(
           e?.name === 'NotAllowedError'
-            ? 'Немає доступу до камери. Дозвольте камеру в налаштуваннях браузера.'
+            ? 'Немає доступу до камери. Дозволь камеру в налаштуваннях браузера.'
             : 'Не вдалося запустити камеру.'
         );
       });

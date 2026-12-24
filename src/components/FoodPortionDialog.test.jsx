@@ -55,7 +55,7 @@ describe('FoodPortionDialog', () => {
     const more = screen.getByRole('button', { name: 'Додати й обрати ще' });
     expect(input.value).toBe(value);
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByText('Вкажіть вагу від 1 до 5000 г.')).toBeTruthy();
+    expect(screen.getByText('Вкажи вагу від 1 до 5000 г.')).toBeTruthy();
     expect(finish.disabled).toBe(true);
     expect(more.disabled).toBe(true);
     fireEvent.click(finish);
@@ -107,7 +107,7 @@ describe('FoodPortionDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Йогурт' })).toBeTruthy();
     expect(screen.getByLabelText('Прийом їжі').value).toBe('Вечеря');
     fireEvent.click(screen.getByRole('button', { name: '150 г' }));
-    expect(screen.getByText('Учора, 5 вересня')).toBeTruthy();
+    expect(screen.getByText(/Учора, 5 вересня/)).toBeTruthy();
     expect(screen.getByLabelText('Прийом їжі').value).toBe('Вечеря');
     expect(screen.getByLabelText('Вага порції, г').value).toBe('150');
     fireEvent.click(screen.getByRole('button', { name: 'Додати й завершити' }));
@@ -130,7 +130,7 @@ describe('FoodPortionDialog', () => {
     const input = screen.getByLabelText('Вага порції, г');
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.change(input, { target: { value: '125' } });
-    expect(screen.queryByText('Вкажіть вагу від 1 до 5000 г.')).toBeNull();
+    expect(screen.queryByText('Вкажи вагу від 1 до 5000 г.')).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.submit(input.closest('form'));
     expect(onSave).toHaveBeenCalledExactlyOnceWith(125, 'Обід', false);

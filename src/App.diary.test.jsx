@@ -69,7 +69,7 @@ describe('diary food entry', () => {
 
     await waitFor(() => {
       expect(container.querySelectorAll('.search-food-item')).toHaveLength(0);
-      expect(screen.getByText('Введіть ще один символ для пошуку у великій базі.')).toBeTruthy();
+      expect(screen.getByText('Введи ще один символ для пошуку у великій базі.')).toBeTruthy();
     });
   });
 

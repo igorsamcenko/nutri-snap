@@ -77,7 +77,7 @@ describe('unknown barcode label photo', () => {
     const file = new File(['label'], 'label.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText('Фото таблиці харчової цінності'), { target: { files: [file] } });
 
-    await waitFor(() => expect(screen.getByPlaceholderText('Введіть назву продукту').value).toBe('Кукурудза цукрова Своя Лінія'));
+    await waitFor(() => expect(screen.getByPlaceholderText('Введи назву продукту').value).toBe('Кукурудза цукрова Своя Лінія'));
     expect(screen.getByPlaceholderText('350').value).toBe('58');
     expect(screen.getByText(/Цифри зчитано з етикетки на 100 г/)).toBeTruthy();
 

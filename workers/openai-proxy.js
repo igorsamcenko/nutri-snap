@@ -47,7 +47,7 @@ export default {
     const { success } = await env.AI_RATE_LIMITER.limit({ key: clientKey });
     if (!success) {
       return jsonResponse(
-        { error: { message: 'Забагато AI-запитів. Спробуйте через хвилину.' } },
+        { error: { message: 'Забагато AI-запитів. Спробуй через хвилину.' } },
         429,
         { ...corsHeaders, 'Retry-After': '60' }
       );

@@ -37,7 +37,7 @@ describe('learned products', () => {
       sourceLabel: 'Open Food Facts',
       dataQuality: 'database',
       confidence: 91,
-      warning: 'Перевірте етикетку'
+      warning: 'Перевір етикетку'
     }, 'barcode');
 
     expect(getLearnedProducts()[0]).toMatchObject({
@@ -48,7 +48,7 @@ describe('learned products', () => {
       sourceLabel: 'Open Food Facts',
       dataQuality: 'database',
       confidence: 91,
-      warning: 'Перевірте етикетку'
+      warning: 'Перевір етикетку'
     });
   });
 

@@ -1,5 +1,5 @@
 export const AI_PHOTO_REQUEST_TIMEOUT_MS = 60000;
-export const AI_PHOTO_REQUEST_TIMEOUT_MESSAGE = 'AI-аналіз триває занадто довго. Спробуйте ще раз або зробіть менше/чіткіше фото.';
+export const AI_PHOTO_REQUEST_TIMEOUT_MESSAGE = 'AI-аналіз триває занадто довго. Спробуй ще раз або зроби менше/чіткіше фото.';
 
 export function createRequestTimeoutError(message = AI_PHOTO_REQUEST_TIMEOUT_MESSAGE) {
   const error = new Error(message);

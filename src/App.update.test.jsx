@@ -50,7 +50,7 @@ describe('update button in settings', () => {
     expect(screen.getByTestId('app-version').textContent).toMatch(/^NutriSnap v/);
     fireEvent.click(screen.getByRole('button', { name: 'Оновити' }));
 
-    expect(await screen.findByText(/У вас остання версія/)).toBeTruthy();
+    expect(await screen.findByText(/У тебе остання версія/)).toBeTruthy();
     expect(activateAppUpdate).not.toHaveBeenCalled();
   });
 

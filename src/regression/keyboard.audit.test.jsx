@@ -20,7 +20,7 @@ beforeEach(() => {
   viewport = Object.assign(new EventTarget(), { height: 780, offsetTop: 0, scale: 1 });
   vi.stubGlobal('visualViewport', viewport);
   style = document.createElement('style');
-  style.textContent = ['index.css', 'usability.css', 'suite.css']
+  style.textContent = ['index.css', 'usability.css', 'suite.css', 'compact.css']
     .map(file => readFileSync(`src/${file}`, 'utf8').replace(/@import[^;]+;/g, '')).join('\n');
   document.head.append(style);
 });
@@ -108,6 +108,6 @@ describe('typing with the keyboard open', () => {
     focus(dialog.querySelector('#portion-grams'));
     setKeyboard(SMALL);
     ['.portion-weight-control', '.portion-total', '.portion-footer .daily-add'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(true));
-    ['.portion-presets', '.portion-macros', '.portion-date', '.portion-add-more'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(false));
+    ['.portion-presets', '.portion-macros', '.portion-add-more'].forEach(name => expect(shown(dialog.querySelector(name)), name).toBe(false));
   });
 });

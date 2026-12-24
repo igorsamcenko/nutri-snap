@@ -154,7 +154,7 @@ describe('AI Nutrition Validation', () => {
     expect(products[0].name).toBe('Яблуко');
   });
   it('should add a search-specific warning to valid AI search products', () => {
-    const warning = 'Перевірте КБЖВ вручну перед збереженням.';
+    const warning = 'Перевір КБЖВ вручну перед збереженням.';
     const products = filterValidAiNutritionResults([
       { name: 'Йогурт', calories: 80, protein: 4, fat: 3, carbs: 9, weight: 100 }
     ], { calorieTolerance: 50, defaultEstimateWarning: warning });

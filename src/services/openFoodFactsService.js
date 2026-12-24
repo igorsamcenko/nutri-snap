@@ -478,7 +478,7 @@ async function fetchJson(url) {
     }
   }, {
     timeoutMs: REQUEST_TIMEOUT_MS,
-    timeoutMessage: "Open Food Facts не відповідає. Спробуйте ще раз."
+    timeoutMessage: "Open Food Facts не відповідає. Спробуй ще раз."
   });
 
   if (!response.ok) {
@@ -536,7 +536,7 @@ export async function getProductByBarcode(barcode) {
 
   const product = normalizeProduct(data.product);
   if (!product) {
-    throw new Error("Продукт знайдено, але в базі немає повного набору КБЖВ. Щоб не показувати неправильні нулі, додайте дані з етикетки вручну.");
+    throw new Error("Продукт знайдено, але в базі немає повного набору КБЖВ. Щоб не показувати неправильні нулі, додай дані з етикетки вручну.");
   }
 
   await cacheProducts([product]);

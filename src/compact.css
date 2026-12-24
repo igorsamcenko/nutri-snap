@@ -1,0 +1,187 @@
+/* ============================================================================
+   Спільні розміри застосунків: взято з чинних стилів конструктора харчування
+   (текст 15, підписи 13, рядки 44 px, радіус 9) і конструктора тренувань
+   (картка 14, навігація 11–13). Підключається останнім.
+   ============================================================================ */
+:root {
+  --fs-caption: 12px;
+  --fs-small: 13px;
+  --fs-text: 14px;
+  --fs-body: 15px;
+  --fs-input: 16px; /* менше не можна: телефон збільшить сторінку */
+  --fs-title: 17px;
+  --fs-number: 21px;
+  --control: 44px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --gap: 8px;
+  --pad: 12px;
+}
+
+body, body.light-mode { --card-radius: var(--radius-card); font-size: var(--fs-body); font-weight: 450; line-height: 1.4; }
+
+/* Каркас */
+body .app-container > .app-header { min-height: 48px; padding: calc(4px + env(safe-area-inset-top, 0px)) 14px 4px; }
+body .app-container .brand-logo { font-size: 18px; }
+.app-container .theme-toggle { width: 40px; height: 40px; }
+body .app-container .app-content { padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px)); }
+body .app-container .bottom-nav { height: calc(58px + env(safe-area-inset-bottom)); padding: 3px 4px calc(3px + env(safe-area-inset-bottom)); }
+body .bottom-nav .nav-item, body .bottom-nav .nav-item.active { min-height: 50px; padding: 3px 0; gap: 2px; }
+body .bottom-nav .nav-item svg { width: 21px; height: 21px; }
+body .bottom-nav .nav-item span, body .bottom-nav .nav-item.active span { font-size: 11.5px; }
+body .app-container .scan-fab { width: 46px; height: 46px; bottom: calc(6px + env(safe-area-inset-bottom)); }
+
+/* Заголовки, картки, кнопки, поля */
+body .app-container :is(.section-title, .diary-day-header .section-title, h2) { font-size: var(--fs-title); line-height: 1.25; font-weight: 700; }
+body .app-container .section-title { margin-bottom: 10px; }
+body .app-container :is(h3, .ns-card h3) { font-size: var(--fs-body); line-height: 1.3; }
+body .app-container .glass-card { padding: var(--pad); margin-bottom: 10px; border-radius: var(--radius-card); }
+body .app-container .glass-card:hover { transform: none; }
+body .app-container .ns-card { padding: var(--pad); margin: 10px 0; border-radius: var(--radius-card); }
+body .app-container details.ns-card { padding-block: 0; }
+body .app-container details.ns-card[open] { padding-bottom: 10px; }
+body .app-container .ns-filter { padding: 0 var(--pad); border-radius: var(--radius-card); margin: 0 0 10px; }
+body .app-container :is(.ns-card p, .ns-card small, .ns-card label, .ns-filter summary, .ns-card summary, .ns-card a) { font-size: var(--fs-small); line-height: 1.4; }
+body .app-container :is(.ns-card summary, .ns-filter summary) { font-size: var(--fs-text); min-height: var(--control); padding: 12px 0; box-sizing: border-box; }
+body .app-container .ns-card p { margin: 6px 0; }
+body .app-container :is(.ns-card button, .ns-link, .ns-days button, .ns-banner, .ns-file) { font-size: var(--fs-text); min-height: var(--control); padding: 6px 12px; border-radius: var(--radius-control); }
+body .app-container .ns-days button { padding: 4px 0; font-size: var(--fs-caption); }
+body .app-container :is(.ns-card input, .ns-card select) { font-size: var(--fs-input); min-height: 40px; padding: 4px 8px; }
+body .app-container :is(.btn-primary, .btn-secondary, .daily-add) { min-height: var(--control); padding: 8px 14px; border-radius: var(--radius-control); font-size: var(--fs-body); font-weight: 650; box-shadow: none; }
+body .app-container .btn-primary { background: #176b5b; color: #fff; }
+body .app-container .btn-secondary { margin-top: 8px; }
+body .app-container .btn-primary svg, body .app-container .btn-secondary svg, body .app-container .daily-add svg { width: 18px; height: 18px; flex: none; }
+
+/* Щоденник */
+body .app-container .diary-day-header { margin-bottom: 8px; }
+body .app-container .diary-day-header .section-title .ns-link { font-size: var(--fs-title); }
+body .app-container .diary-date-picker { font-size: var(--fs-text); }
+body .app-container .daily-summary { padding: var(--pad); border-radius: var(--radius-card); }
+body .app-container .daily-remaining > span, body .app-container .daily-energy { font-size: var(--fs-small); }
+body .app-container .daily-remaining > strong { font-size: 26px; line-height: 1.15; }
+body .app-container .daily-remaining small { font-size: var(--fs-small); }
+body .app-container .daily-ring { width: 56px; height: 56px; padding: 6px; }
+body .app-container .daily-ring > span { font-size: 16px; }
+body .app-container .daily-ring small { font-size: 11px; }
+body .app-container .daily-energy { margin-top: 6px; padding-bottom: 8px; }
+body .app-container .daily-energy strong { font-size: var(--fs-text); }
+body .app-container .daily-macros { margin: 8px 0 10px; }
+body .app-container .daily-macros > div { gap: 1px; }
+body .app-container .daily-macros span { font-size: var(--fs-caption); }
+body .app-container .daily-macros strong { font-size: var(--fs-text); }
+body .app-container .daily-macros small { font-size: 11.5px; }
+body .app-container .meal-category-card { padding: 6px 10px; margin-bottom: 8px; border-radius: var(--radius-card); }
+body .app-container .app-content .category-header .category-title { font-size: var(--fs-body); }
+body .app-container .category-add-btn { min-height: var(--control); padding: 6px 10px; border-radius: var(--radius-control); }
+body .app-container .category-add-label, body .app-container .category-total-cals { font-size: var(--fs-small); }
+body .app-container .category-meals-list { margin-top: 4px; }
+body .app-container .meal-item { padding: 8px 0; }
+body .app-container .meal-name { font-size: var(--fs-text) !important; line-height: 1.3; }
+body .app-container .meal-macros { font-size: var(--fs-caption); }
+body .app-container :is(.water-title) { font-size: var(--fs-body); }
+body .app-container .water-tracker-card { gap: 10px; }
+
+/* Профіль, цілі, налаштування, звіти */
+body .app-container .settings-group { gap: 10px; }
+body .app-container .settings-row { gap: 4px; }
+body .app-container .profile-grid-2col { gap: 10px; }
+body .app-container .settings-label { font-size: var(--fs-small); }
+body .app-container .settings-info-text { font-size: var(--fs-caption); line-height: 1.4; }
+body .app-container .settings-input { min-height: var(--control); box-sizing: border-box; padding: 8px 10px; border-radius: var(--radius-control); font-size: var(--fs-input) !important; color: var(--ui-text); }
+body .app-container .settings-select { padding-right: 34px; }
+body .app-container .settings-macros-calc { padding: 8px; border-radius: var(--radius-control); }
+body .app-container :is(.analytics-stat-val, .database-stat-tile strong) { font-size: var(--fs-title); }
+body .app-container .modal-header h3, body .app-container .meal-detail-title { font-size: var(--fs-title); }
+body .app-container .modal-input { min-height: var(--control); padding: 8px 10px; border-radius: var(--radius-control); font-size: var(--fs-input); }
+body .app-container .sheet-kcal-val { font-size: var(--fs-number); }
+
+/* Дрібні написи з розміткою в коді: не менші за 11,5 і без випадкових великих */
+body .app-container :is([style*="font-size: 9px"], [style*="font-size: 10px"], [style*="font-size: 11px"]) { font-size: 12px !important; }
+body .app-container [style*="font-size: 30px"] { width: 48px !important; height: 48px !important; font-size: 20px !important; }
+
+/* Пошук */
+body .app-container .camera-view-container > .app-header { gap: 6px !important; padding: 6px 12px 8px !important; }
+body .app-container .camera-view-container > .app-header .btn-secondary { min-height: 40px; padding: 6px 12px !important; font-size: var(--fs-text); }
+body .app-container .add-food-context { font-size: var(--fs-text); }
+body .app-container .add-food-context select { min-height: 40px; padding: 4px 10px; font-size: var(--fs-input); }
+body .app-container .scanner-sub-tabs { padding: 3px; gap: 4px !important; }
+body .app-container .scanner-sub-tab { min-height: 40px; padding: 4px 6px; font-size: var(--fs-small); }
+body .app-container .search-input-wrapper { padding: 6px 0 8px; margin-bottom: 0; }
+body .app-container .search-input-field { min-height: var(--control); padding: 8px 46px 8px 12px; border-radius: var(--radius-control); font-weight: 500; background: var(--ui-raised); border-color: var(--ui-border); color: var(--ui-text); }
+body .app-container .search-more { padding: 0 0 8px !important; }
+body .app-container .search-more .btn-primary { background: var(--ui-accent-soft) !important; color: var(--link) !important; border: 1px solid var(--ui-border) !important; border-radius: var(--radius-control) !important; box-shadow: none !important; padding: 8px 12px !important; }
+body .app-container .filter-chips-container { padding: 0 0 8px; gap: 6px; }
+body .app-container .filter-chip { min-height: 38px; padding: 6px 12px; border-radius: var(--radius-control); font-size: var(--fs-small); font-weight: 600; }
+body .app-container .ns-recipes { margin-bottom: 8px; }
+body .app-container .search-results-list { padding-inline: 0; gap: 6px; }
+body .app-container .recent-foods { padding: 8px var(--pad); margin-bottom: 10px; border-radius: var(--radius-card); }
+body .app-container .recent-foods h3 { font-size: var(--fs-text); }
+body .app-container .recent-food-row { padding: 6px 0; min-height: var(--control); }
+body .app-container .recent-food-icon { width: 32px; height: 32px; font-size: 17px; }
+body .app-container .search-food-item { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border-radius: var(--radius-control); }
+body .app-container .search-food-item:hover { transform: none; }
+body .app-container .search-food-icon { width: 24px; font-size: 18px !important; text-align: center; }
+body .app-container .search-food-content { flex: 1; min-width: 0; gap: 0 !important; }
+body .app-container .search-food-item span[style*="font-weight: 600"] { font-size: var(--fs-body) !important; font-weight: 600 !important; line-height: 1.3; }
+body .app-container .search-food-item .search-food-content > span + span { font-size: 12.5px !important; line-height: 1.35; color: var(--ui-muted) !important; }
+body .app-container .search-food-actions { max-width: 34%; }
+body .app-container .search-brand-badge { max-width: 100%; overflow: hidden; padding: 2px 6px; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+body .app-container.search-mode .search-input-wrapper { height: 56px; padding: 6px 12px 6px 4px; }
+body .app-container.search-mode .search-input-field { height: 44px; min-height: 44px; }
+body .app-container.search-mode .search-results-list { gap: 4px; padding: 0 12px 12px; }
+body .app-container.search-mode .search-more { padding-inline: 12px !important; }
+body .app-container.search-mode .search-food-item { height: 50px; min-height: 50px; padding-block: 4px; }
+
+/* Фото ШІ та штрихкод */
+body .app-container .camera-placeholder { padding: calc(150px + env(safe-area-inset-top, 0px)) 20px 16px; }
+body .app-container .camera-placeholder-icon { width: 48px; height: 48px; border-radius: var(--radius-card); margin-bottom: 8px; }
+body .app-container .camera-placeholder-icon svg { width: 25px; height: 25px; }
+body .app-container .camera-placeholder h3 { margin-bottom: 4px; font-size: var(--fs-title); }
+body .app-container .camera-placeholder > p { margin-bottom: 12px; font-size: var(--fs-text); line-height: 1.4; }
+body .app-container .camera-placeholder > :is(.btn-primary, .btn-secondary) { max-width: 300px !important; margin-top: 8px !important; padding: 8px 14px !important; border-radius: var(--radius-control) !important; box-shadow: none !important; }
+body .app-container .ai-photo-notice { max-width: 340px; margin-bottom: 8px; padding: 10px; border-radius: var(--radius-control); font-size: var(--fs-small); line-height: 1.4; }
+body .app-container .ai-photo-notice p { margin-bottom: 8px; }
+body .app-container .ai-photo-notice button { min-height: 40px; font-size: var(--fs-text); }
+body .app-container .barcode-input { min-height: var(--control); padding: 8px 12px; border-radius: var(--radius-control); font-size: var(--fs-input); }
+body .app-container .camera-placeholder .barcode-manual { max-width: 300px; margin-top: 12px; }
+body .app-container :is(.dish-title, .macro-box-val, .macro-box-input) { font-size: var(--fs-title) !important; }
+body .app-container .scan-result-card { padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
+
+/* Порція: усе разом із кнопкою вміщається на один екран без прокручування */
+body .app-container .food-portion-dialog { border-radius: 18px 18px 0 0; }
+body .app-container .portion-form { padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+body .app-container .portion-heading { align-items: center; }
+body .app-container .portion-heading > div { flex: 1; }
+body .app-container .portion-heading p { display: none; }
+body .app-container .portion-heading h2 { margin: 0; font-size: var(--fs-title); line-height: 1.25; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+body .app-container .portion-heading > div > span { font-size: var(--fs-small); }
+body .app-container .portion-icon-button { margin-right: -6px; background: transparent; }
+body .app-container .portion-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
+body .app-container .portion-field { gap: 3px; margin: 0 0 3px; font-size: var(--fs-small); line-height: 1.3; }
+body .app-container label.portion-field:has(select) { margin: 0; }
+body .app-container .portion-field select { min-height: var(--control); height: var(--control); padding: 4px 8px; border-radius: var(--radius-control); font-size: var(--fs-input); font-weight: 500; }
+body .app-container .portion-weight-control { box-sizing: border-box; height: var(--control); border-radius: var(--radius-control); }
+body .app-container .portion-weight-control input { height: 100%; box-sizing: border-box; padding: 4px 10px; font-size: 18px; line-height: 1.2; }
+body .app-container .portion-weight-control > span { padding-right: 12px; font-size: var(--fs-text); }
+body .app-container .portion-presets { flex-wrap: nowrap; gap: 6px; margin: 8px 0; }
+body .app-container .portion-presets button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 2px; border-radius: var(--radius-control); font-size: var(--fs-text); white-space: nowrap; }
+body .app-container .portion-total { padding: 6px 12px; border-radius: var(--radius-control); }
+body .app-container .portion-total > span { font-size: var(--fs-text); }
+body .app-container .portion-total strong { font-size: var(--fs-number); }
+body .app-container .portion-total small { font-size: var(--fs-small); }
+body .app-container .portion-macros { margin: 8px 0 6px; }
+body .app-container .portion-macros > div { padding: 0; }
+body .app-container .portion-macros strong { font-size: var(--fs-body); line-height: 1.3; }
+body .app-container .portion-macros span { margin: 0; font-size: var(--fs-caption); }
+body .app-container .portion-basis { margin: 4px 0; font-size: var(--fs-caption); text-align: center; }
+body .app-container .portion-error { margin: 4px 0; font-size: var(--fs-small); }
+body .app-container .portion-secondary-actions { gap: 4px 14px; justify-content: center; margin: 0; }
+body .app-container .portion-secondary-actions button { font-size: var(--fs-small); }
+body .app-container .portion-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 2px; }
+body .app-container .portion-footer > :only-child { grid-column: 1 / -1; }
+body .app-container .portion-footer button { min-height: 46px; padding: 6px 8px; border-radius: var(--radius-control); font-size: var(--fs-text); line-height: 1.2; }
+
+.keyboard-open body .app-container .portion-inputs { grid-template-columns: minmax(0, 1fr); }
+.keyboard-open body .app-container .portion-footer { grid-template-columns: minmax(0, 1fr); }
+.keyboard-open body .app-container .camera-placeholder { padding: 60px 20px 12px; }
+.keyboard-open body .app-container .food-portion-dialog { border-radius: 0; }

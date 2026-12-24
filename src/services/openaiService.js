@@ -191,15 +191,15 @@ function handleOpenAIError(response, errorData) {
   console.error('OpenAI API Error details:', errorData);
 
   if (response.status === 401 || response.status === 403) {
-    return new Error('Невірний OpenAI API-ключ або обмежений доступ. Перевірте ключ у налаштуваннях.');
+    return new Error('Невірний OpenAI API-ключ або обмежений доступ. Перевір ключ у налаштуваннях.');
   }
 
   if (response.status === 429) {
-    return new Error('Перевищено ліміт або квоту OpenAI API. Зачекайте трохи або перевірте Billing/Rate limits.');
+    return new Error('Перевищено ліміт або квоту OpenAI API. Зачекай трохи або перевір Billing/Rate limits.');
   }
 
   if (response.status === 400) {
-    return new Error(apiErrorMessage || 'Невірний запит до OpenAI API. Перевірте модель або формат даних.');
+    return new Error(apiErrorMessage || 'Невірний запит до OpenAI API. Перевір модель або формат даних.');
   }
 
   return new Error(apiErrorMessage || `Помилка OpenAI API (код: ${response.status})`);
@@ -211,7 +211,7 @@ async function requestOpenAIResponse(modelName, input, apiKey, schemaName, schem
   const trimmedApiKey = apiKey?.trim() || '';
 
   if (!useProxy && !trimmedApiKey) {
-    throw new Error('OpenAI API-ключ не налаштовано. Введіть ключ або proxy endpoint у налаштуваннях додатку.');
+    throw new Error('OpenAI API-ключ не налаштовано. Введи ключ або proxy endpoint у налаштуваннях додатку.');
   }
 
   let response;
@@ -263,7 +263,7 @@ async function requestOpenAIResponse(modelName, input, apiKey, schemaName, schem
     return parsedResponse;
   } catch (error) {
     console.error('OpenAI JSON parse error:', error, textResponse);
-    throw new Error('Не вдалося розпарсити відповідь OpenAI. Спробуйте ще раз.');
+    throw new Error('Не вдалося розпарсити відповідь OpenAI. Спробуй ще раз.');
   }
 }
 
@@ -320,7 +320,7 @@ export async function analyzeFoodImageWithOpenAI(base64Data, apiKey, modelName =
     ingredients: result.ingredients || '',
     dataQuality: result.dataQuality || 'estimate',
     needsManualNutrition: Boolean(result.needsManualNutrition),
-    warning: result.warning || 'КБЖВ з фото є приблизною оцінкою. Перевірте дані перед додаванням.'
+    warning: result.warning || 'КБЖВ з фото є приблизною оцінкою. Перевір дані перед додаванням.'
   }, {
     requireConfidence: true,
     requireNeedsManualNutrition: true,
@@ -403,7 +403,7 @@ export async function analyzeProductPackagingImageWithOpenAI(base64Data, apiKey,
     ingredients: result.ingredients || '',
     dataQuality: result.dataQuality || 'insufficient',
     needsManualNutrition: Boolean(result.needsManualNutrition),
-    warning: result.warning || 'Використовуйте тільки дані, які видно на етикетці.'
+    warning: result.warning || 'Використовуй тільки дані, які видно на етикетці.'
   }, {
     allowedDataQualities: ['label_read', 'insufficient'],
     defaultDataQuality: 'insufficient',
@@ -438,6 +438,6 @@ export async function searchSmartProductsWithOpenAI(query, apiKey, modelName = D
 
   return filterValidAiNutritionResults(result.products, {
     calorieTolerance: 50,
-    defaultEstimateWarning: 'Підказка ШІ може бути приблизною. Введіть КБЖВ з етикетки або перевіреного джерела перед збереженням.'
+    defaultEstimateWarning: 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
   });
 }

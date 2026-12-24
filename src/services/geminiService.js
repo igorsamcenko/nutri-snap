@@ -102,7 +102,7 @@ const SMART_SEARCH_SCHEMA = {
 
 export async function analyzeFoodImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
-    throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
+    throw new Error("API-ключ не налаштовано. Введи свій Gemini API-ключ у налаштуваннях.");
   }
 
 
@@ -181,7 +181,7 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = DEFAULT_G
       ...parsedData,
       dataQuality: parsedData.dataQuality || "estimate",
       needsManualNutrition: Boolean(parsedData.needsManualNutrition),
-      warning: parsedData.warning || "КБЖВ з фото є приблизною оцінкою. Перевірте дані перед додаванням."
+      warning: parsedData.warning || "КБЖВ з фото є приблизною оцінкою. Перевір дані перед додаванням."
     }, {
       requireConfidence: true,
       requireNeedsManualNutrition: true,
@@ -198,7 +198,7 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = DEFAULT_G
   } catch (error) {
     console.error("Error in analyzeFoodImage:", error);
     if (error instanceof SyntaxError) {
-      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуйте ще раз.");
+      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуй ще раз.");
     }
     throw error;
   }
@@ -209,7 +209,7 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = DEFAULT_G
  */
 export async function detectBarcodeFromImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
-    throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
+    throw new Error("API-ключ не налаштовано. Введи свій Gemini API-ключ у налаштуваннях.");
   }
 
   const base64ImageBytes = await downscaleImageToBase64(base64Data, 1600);
@@ -261,7 +261,7 @@ export async function detectBarcodeFromImage(base64Data, apiKey, modelName = DEF
 
 export async function estimateFoodNutritionByName(foodName, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
-    throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
+    throw new Error("API-ключ не налаштовано. Введи свій Gemini API-ключ у налаштуваннях.");
   }
   const promptText = `
     Проаналізуй назву страви або продукту харчування: "${foodName}".
@@ -309,7 +309,7 @@ export async function estimateFoodNutritionByName(foodName, apiKey, modelName = 
   } catch (error) {
     console.error("Error in estimateFoodNutritionByName:", error);
     if (error instanceof SyntaxError) {
-      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуйте ще раз.");
+      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуй ще раз.");
     }
     throw error;
   }
@@ -317,7 +317,7 @@ export async function estimateFoodNutritionByName(foodName, apiKey, modelName = 
 
 export async function analyzeProductPackagingImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
-    throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
+    throw new Error("API-ключ не налаштовано. Введи свій Gemini API-ключ у налаштуваннях.");
   }
   const base64ImageBytes = await downscaleImageToBase64(base64Data);
 
@@ -378,7 +378,7 @@ export async function analyzeProductPackagingImage(base64Data, apiKey, modelName
       ...parsedData,
       dataQuality: parsedData.dataQuality || "insufficient",
       needsManualNutrition: Boolean(parsedData.needsManualNutrition),
-      warning: parsedData.warning || "Використовуйте тільки дані, які видно на етикетці."
+      warning: parsedData.warning || "Використовуй тільки дані, які видно на етикетці."
     }, {
       allowedDataQualities: ["label_read", "insufficient"],
       defaultDataQuality: "insufficient",
@@ -387,7 +387,7 @@ export async function analyzeProductPackagingImage(base64Data, apiKey, modelName
   } catch (error) {
     console.error("Error in analyzeProductPackagingImage:", error);
     if (error instanceof SyntaxError) {
-      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуйте ще раз.");
+      throw new Error("Не вдалося розпарсити відповідь від ШІ. Спробуй ще раз.");
     }
     throw error;
   }
@@ -395,7 +395,7 @@ export async function analyzeProductPackagingImage(base64Data, apiKey, modelName
 
 export async function searchSmartProducts(query, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
-    throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
+    throw new Error("API-ключ не налаштовано. Введи свій Gemini API-ключ у налаштуваннях.");
   }
   const promptText = `
     Ти — інтелектуальний пошуковий помічник по продуктах харчування та стравах.
@@ -457,7 +457,7 @@ export async function searchSmartProducts(query, apiKey, modelName = DEFAULT_GEM
     const parsedData = JSON.parse(textResponse);
     return filterValidAiNutritionResults(parsedData, {
       calorieTolerance: 50,
-      defaultEstimateWarning: 'Підказка ШІ може бути приблизною. Введіть КБЖВ з етикетки або перевіреного джерела перед збереженням.'
+      defaultEstimateWarning: 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
     });
   } catch (error) {
     console.error("Error in searchSupermarketProducts:", error);

@@ -17,7 +17,7 @@ beforeEach(() => {
   localStorage.setItem('nutrisnap_theme', 'light');
   localStorage.setItem('nutrisnap_scanmode', 'mock');
   style = document.createElement('style');
-  style.textContent = ['index.css', 'usability.css', 'suite.css']
+  style.textContent = ['index.css', 'usability.css', 'suite.css', 'compact.css']
     .map(file => readFileSync(`src/${file}`, 'utf8').replace(/@import[^;]+;/g, '')).join('\n');
   document.head.append(style);
 });

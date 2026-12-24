@@ -3,7 +3,7 @@
 export const AI_DATA_QUALITY_VALUES = ['estimate', 'label_read', 'insufficient'];
 
 const NUTRITION_FIELDS = ['calories', 'protein', 'fat', 'carbs'];
-const DEFAULT_WARNING = 'Дані від ШІ неповні або потребують ручної перевірки. Перевірте КБЖВ перед додаванням.';
+const DEFAULT_WARNING = 'Дані від ШІ неповні або потребують ручної перевірки. Перевір КБЖВ перед додаванням.';
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -32,7 +32,7 @@ export function validateAiNutritionResult(rawResult, options = {}) {
     confidenceMax = 100,
     confidenceMin = 0,
     defaultDataQuality = 'estimate',
-    defaultEstimateWarning = 'КБЖВ з фото є приблизною оцінкою. Перевірте дані перед додаванням.',
+    defaultEstimateWarning = 'КБЖВ з фото є приблизною оцінкою. Перевір дані перед додаванням.',
     defaultWarning = DEFAULT_WARNING,
     preserveMissingDataQuality = false,
     preserveMissingNeedsManualNutrition = false,

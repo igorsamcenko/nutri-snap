@@ -42,24 +42,27 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
     <dialog className="food-portion-dialog" ref={dialogRef} aria-labelledby="portion-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <form className="portion-form" onSubmit={event => { event.preventDefault(); save(false); }}>
         <div className="portion-heading">
-          <div><p>{editing ? 'Редагування запису' : 'Додати до щоденника'}</p><h2 id="portion-title">{food.name}</h2>{food.brand && <span>{food.brand}</span>}</div>
+          <div><p>{editing ? 'Редагування запису' : 'Додати до щоденника'}</p><h2 id="portion-title">{food.name}</h2><span>{[food.brand, dateLabel].filter(Boolean).join(' · ')}</span></div>
           <button type="button" className="portion-icon-button" onClick={onClose} aria-label="Закрити порцію"><X size={22} /></button>
         </div>
         {failed && <p role="alert">Не вдалося зберегти запис. Перевір вільне місце та повтори спробу.</p>}
-        <p className="portion-date">{dateLabel}</p>
+        <div className="portion-inputs">
         <label className="portion-field">Прийом їжі
           <select aria-label="Прийом їжі" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item}>{item}</option>)}</select>
         </label>
+        <div>
         <label className="portion-field" htmlFor="portion-grams">{unit==='мл'?'Об’єм порції, мл':'Вага порції, г'}</label>
         <div className="portion-weight-control">
           <input id="portion-grams" type="text" inputMode="decimal" autoComplete="off" value={weight} onChange={event => setWeight(event.target.value)} onFocus={event => event.target.select()} aria-invalid={!valid} aria-describedby={!valid ? 'portion-error' : 'portion-basis'} />
           <span>{unit}</span>
         </div>
+        </div>
+        </div>
         <div className="portion-presets">{[...new Set([50, 100, 150, 200, Number(initialWeight || food.weight || 100)])].sort((a, b) => a - b).map(value => (
           <button type="button" key={value} aria-pressed={grams === value} onClick={() => setWeight(String(value))}>{value} {unit}</button>
         ))}</div>
-        {!valid && <p className="portion-error" id="portion-error">Вкажіть {unit==='мл'?'об’єм':'вагу'} від 1 до 5000 {unit}.</p>}
-        <div className="portion-total" aria-live="polite" aria-atomic="true"><span>У вашій порції</span><strong>{valid ? nutrition[0] : '-'} <small>ккал</small></strong></div>
+        {!valid && <p className="portion-error" id="portion-error">Вкажи {unit==='мл'?'об’єм':'вагу'} від 1 до 5000 {unit}.</p>}
+        <div className="portion-total" aria-live="polite" aria-atomic="true"><span>У порції</span><strong>{valid ? nutrition[0] : '-'} <small>ккал</small></strong></div>
         <div className="portion-macros">{['Білки', 'Жири', 'Вуглеводи'].map((label, index) => <div key={label}><strong>{valid ? nutrition[index + 1] : '-'} г</strong><span>{label}</span></div>)}</div>
         <p className="portion-basis" id="portion-basis">На 100 {unit}: {per100g.calories} ккал</p>
         {food.warning && <p className="portion-basis">{food.warning}</p>}

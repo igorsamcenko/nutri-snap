@@ -189,6 +189,7 @@ import { getRecentFoods } from './selectors/recentFoods';
 import { useVisibleArea } from './hooks/useVisibleArea';
 import './usability.css';
 import './suite.css';
+import './compact.css';
 
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
@@ -898,7 +899,7 @@ export default function App() {
   useEffect(() => {
     const handleStorageError = () => {
       showToast(
-        'Браузер заборонив локальне збереження. Останню зміну не застосовано. Перевірте дозволи сайту.',
+        'Браузер заборонив локальне збереження. Останню зміну не застосовано. Перевір дозволи сайту.',
         'error',
         { duration: 7000 }
       );
@@ -929,14 +930,14 @@ export default function App() {
         return;
       }
       if (result.status === 'latest') {
-        showToast(`У вас остання версія (${appBuildLabel})`, 'success', { duration: 4000 });
+        showToast(`У тебе остання версія (${appBuildLabel})`, 'success', { duration: 4000 });
       } else if (result.status === 'offline') {
-        showToast('Немає інтернету. Перевірте оновлення, коли зʼявиться зʼєднання.', 'warning', { duration: 5000 });
+        showToast('Немає інтернету. Перевір оновлення, коли зʼявиться зʼєднання.', 'warning', { duration: 5000 });
       } else if (result.status === 'unsupported') {
         window.location.reload();
         return;
       } else {
-        showToast('Не вдалося перевірити оновлення. Спробуйте ще раз.', 'error', { duration: 5000 });
+        showToast('Не вдалося перевірити оновлення. Спробуй ще раз.', 'error', { duration: 5000 });
       }
     } finally {
       setIsCheckingUpdate(false);
@@ -1111,7 +1112,7 @@ export default function App() {
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError(
-        "Ваш браузер не підтримує доступ до камери або з'єднання незахищене (потрібен HTTPS). Скористайтеся завантаженням фотографії."
+        "Твій браузер не підтримує доступ до камери або з'єднання незахищене (потрібен HTTPS). Скористайся завантаженням фотографії."
       );
       setCameraRequested(false);
       return;
@@ -1156,7 +1157,7 @@ export default function App() {
         } catch (err3) {
           console.error("All camera constraints failed:", err3);
           setCameraError(
-            "Не вдалося отримати доступ до камери. Ви можете скористатися завантаженням фотографії з пристрою."
+            "Не вдалося отримати доступ до камери. Можна скористатися завантаженням фотографії з пристрою."
           );
           setCameraRequested(false);
           return;
@@ -1246,7 +1247,7 @@ export default function App() {
     const config = getCurrentAiConfig();
 
     if (!config.apiKey) {
-      throw new Error(`Будь ласка, введіть API-ключ ${config.displayName} у налаштуваннях додатку.`);
+      throw new Error(`Введи API-ключ ${config.displayName} у налаштуваннях додатку.`);
     }
 
     if (config.provider === 'openai') {
@@ -1260,7 +1261,7 @@ export default function App() {
     const config = getCurrentAiConfig();
 
     if (!config.apiKey) {
-      throw new Error(`Будь ласка, введіть API-ключ ${config.displayName} у налаштуваннях додатку.`);
+      throw new Error(`Введи API-ключ ${config.displayName} у налаштуваннях додатку.`);
     }
 
     if (config.provider === 'openai') {
@@ -1272,12 +1273,12 @@ export default function App() {
 
   const analyzePackagingWithCurrentProvider = (imageDataBase64) => {
     if (scanMode === 'mock') {
-      throw new Error("Щоб зчитати етикетку з фото, оберіть GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
+      throw new Error("Щоб зчитати етикетку з фото, обери GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
     }
     const config = getCurrentAiConfig();
 
     if (!config.apiKey) {
-      throw new Error(`Будь ласка, введіть API-ключ ${config.displayName} у налаштуваннях додатку.`);
+      throw new Error(`Введи API-ключ ${config.displayName} у налаштуваннях додатку.`);
     }
 
     if (config.provider === 'openai') {
@@ -1354,7 +1355,7 @@ export default function App() {
     setScannedMealCategory(preselectedCategory || getDefaultCategory());
     try {
       if (scanMode === 'mock') {
-        throw new Error("Для фото-сканування оберіть GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
+        throw new Error("Для фото-сканування обери GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
       }
 
       const providerStartedAt = getAiPerformanceNow();
@@ -1397,7 +1398,7 @@ export default function App() {
         dataQuality: "database_match",
         needsManualNutrition: false,
         confidence: Math.max(Number(result.confidence) || 0, 85),
-        warning: `КБЖВ взято з локальної бази: ${localNutritionMatch.brand || localNutritionMatch.sourceLabel || "продукт"}. Перевірте вагу перед додаванням.`
+        warning: `КБЖВ взято з локальної бази: ${localNutritionMatch.brand || localNutritionMatch.sourceLabel || "продукт"}. Перевір вагу перед додаванням.`
       } : result;
 
       if (scanData.needsManualNutrition || scanData.dataQuality === "insufficient" || !hasCompleteNutritionValues(scanData)) {
@@ -1412,13 +1413,13 @@ export default function App() {
           scanOutcome = 'fallback_search';
           return;
         }
-        throw new Error(scanData.warning || "Не вдалося надійно визначити КБЖВ з фото. Щоб не показувати неправильні дані, введіть значення з етикетки вручну.");
+        throw new Error(scanData.warning || "Не вдалося надійно визначити КБЖВ з фото. Щоб не показувати неправильні дані, введи значення з етикетки вручну.");
       }
 
       const verifiedResult = {
         ...scanData,
         dataQuality: scanData.dataQuality || "estimate",
-        warning: scanData.warning || "КБЖВ з фото є приблизною оцінкою. Перевірте дані перед додаванням."
+        warning: scanData.warning || "КБЖВ з фото є приблизною оцінкою. Перевір дані перед додаванням."
       };
 
       const confirmationStartedAt = getAiPerformanceNow();
@@ -1633,7 +1634,7 @@ export default function App() {
     const confirmationValidation = validateAiConfirmationDraft(confirmationDraft);
 
     if (!confirmationValidation.isValid) {
-      showToast("Перевірте вагу та КБЖВ: значення мають бути невід'ємними числами, а калорії мають узгоджуватися з макросами.", "error", { duration: 7000 });
+      showToast("Перевір вагу та КБЖВ: значення мають бути невід'ємними числами, а калорії мають узгоджуватися з макросами.", "error", { duration: 7000 });
       return;
     }
 
@@ -1745,7 +1746,7 @@ export default function App() {
 
   const setVerifiedBarcodeProduct = (product, barcodeVal = "") => {
     if (!hasCompleteNutritionValues(product)) {
-      throw new Error("У знайденого продукту немає повного набору КБЖВ. Щоб не показувати неправильні дані, внесіть значення з етикетки вручну.");
+      throw new Error("У знайденого продукту немає повного набору КБЖВ. Щоб не показувати неправильні дані, внеси значення з етикетки вручну.");
     }
 
     const verifiedProduct = product.source === "openfoodfacts"
@@ -1784,13 +1785,13 @@ export default function App() {
     let detectedBarcode = null;
     try {
       if (scanMode === 'mock') {
-        throw new Error("Для розпізнавання штрих-коду з фото оберіть GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
+        throw new Error("Для розпізнавання штрих-коду з фото обери GPT (OpenAI) або Gemini у налаштуваннях ШІ.");
       }
 
       const barcodeVal = await detectBarcodeWithCurrentProvider(imageDataBase64);
 
       if (!barcodeVal) {
-        throw new Error("Не вдалося розпізнати штрих-код на фото. Спробуйте інший ракурс або введіть його вручну.");
+        throw new Error("Не вдалося розпізнати штрих-код на фото. Спробуй інший ракурс або введи його вручну.");
       }
 
       detectedBarcode = barcodeVal;
@@ -1876,11 +1877,11 @@ export default function App() {
   // Збереження нового продукту вручну без штрих-коду
   const handleSaveCustomFood = () => {
     if (!customFoodName.trim()) {
-      showToast("Будь ласка, введіть назву продукту", "error");
+      showToast("Введи назву продукту", "error");
       return;
     }
     if (!hasFilledNutritionInputs(customFoodCalories, customFoodProtein, customFoodFat, customFoodCarbs, customFoodWeight)) {
-      showToast("Введіть вагу та всі КБЖВ з етикетки, щоб зберегти продукт у базу.", "error");
+      showToast("Введи вагу та всі КБЖВ з етикетки, щоб зберегти продукт у базу.", "error");
       return;
     }
 
@@ -1898,7 +1899,7 @@ export default function App() {
       carbs: carbsVal * scaleTo100
     });
     if (!normalizedNutrition) {
-      showToast("Не вдалося нормалізувати КБЖВ. Перевірте введені значення.", "error");
+      showToast("Не вдалося нормалізувати КБЖВ. Перевір введені значення.", "error");
       return;
     }
     const now = new Date().toISOString();
@@ -1940,7 +1941,7 @@ export default function App() {
       setSelectedSearchFood(prev => prev?.isCustomBarcode && prev.barcode === barcode ? { ...updatedProduct, isCustomBarcode: true } : prev);
       setBarcodeResult(prev => prev?.barcode === barcode ? updatedProduct : prev);
       rememberFoodPortion(updatedProduct, defaultWeightVal);
-      showToast(`"${updatedProduct.name}" оновлено у вашій базі.`, "success");
+      showToast(`"${updatedProduct.name}" оновлено у твоїй базі.`, "success");
       closeCustomFoodModal();
       resetCustomFoodForm();
       return;
@@ -1958,7 +1959,7 @@ export default function App() {
       )))) return;
       setSelectedSearchFood(prev => prev?.isCustom && prev.id === customFoodEditTarget.id ? { ...updatedFood, isCustom: true } : prev);
       rememberFoodPortion(updatedFood, defaultWeightVal);
-      showToast(`"${updatedFood.name}" оновлено у вашій базі.`, "success");
+      showToast(`"${updatedFood.name}" оновлено у твоїй базі.`, "success");
       closeCustomFoodModal();
       resetCustomFoodForm();
       return;
@@ -1976,7 +1977,7 @@ export default function App() {
     closeCustomFoodModal();
     resetCustomFoodForm();
 
-    showToast(`"${newFood.name}" збережено у вашу базу продуктів!`, "success");
+    showToast(`"${newFood.name}" збережено у твою базу продуктів!`, "success");
 
     // Відразу відкриваємо діалог додавання до щоденника
     setSelectedSearchFood({ ...newFood, isCustom: true });
@@ -2005,7 +2006,7 @@ export default function App() {
         && values.every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0);
 
       if (!isComplete) {
-        showToast("Не вдалося чітко прочитати таблицю КБЖВ. Сфотографуйте ближче, без відблисків, або введіть цифри вручну.", "error");
+        showToast("Не вдалося чітко прочитати таблицю КБЖВ. Сфотографуй ближче, без відблисків, або введи цифри вручну.", "error");
         return;
       }
 
@@ -2021,7 +2022,7 @@ export default function App() {
       showToast("КБЖВ на 100 г зчитано з етикетки. Звірте цифри перед збереженням.", "success");
     } catch (err) {
       console.error("Помилка зчитування етикетки:", err);
-      showToast(err.message || "Не вдалося зчитати етикетку. Введіть КБЖВ вручну.", "error");
+      showToast(err.message || "Не вдалося зчитати етикетку. Введи КБЖВ вручну.", "error");
     } finally {
       setIsLabelReading(false);
     }
@@ -2030,12 +2031,12 @@ export default function App() {
   // Збереження нового продукту для раніше невідомого штрих-коду
   const handleSaveCustomBarcode = () => {
     if (!fallbackName.trim()) {
-      showToast("Будь ласка, введіть назву продукту", "error");
+      showToast("Введи назву продукту", "error");
       return;
     }
     if (!barcodeNotFound) return;
     if (!hasFilledNutritionInputs(fallbackCalories, fallbackProtein, fallbackFat, fallbackCarbs, fallbackWeight)) {
-      showToast("Введіть вагу та всі КБЖВ з етикетки, щоб зберегти продукт для штрих-коду.", "error");
+      showToast("Введи вагу та всі КБЖВ з етикетки, щоб зберегти продукт для штрих-коду.", "error");
       return;
     }
 
@@ -2091,7 +2092,7 @@ export default function App() {
     setBarcodeNotFound(null);
     setBarcodeCandidateProduct(null);
 
-    showToast(`"${newProduct.name}" збережено у вашу базу та прив'язано до штрих-коду!`, "success");
+    showToast(`"${newProduct.name}" збережено у твою базу та прив'язано до штрих-коду!`, "success");
 
     // Відразу відкриваємо результат штрих-коду
     setBarcodeResult(newProduct);
@@ -2186,7 +2187,7 @@ export default function App() {
     if (e) e.preventDefault();
     document.activeElement?.blur();
     if (!barcodeInput.trim()) {
-      setBarcodeError("Будь ласка, введіть штрих-код.");
+      setBarcodeError("Введи штрих-код.");
       return;
     }
     
@@ -2362,7 +2363,7 @@ export default function App() {
     const baselineWeight = Number(food.weight) || 100;
     const finalWeight = Number(weightOverride ?? searchFoodWeight);
     if (!food.name || !Number.isFinite(finalWeight) || finalWeight < 1 || finalWeight > 5000) {
-      showToast('Вкажіть продукт і вагу від 1 до 5000 г.', 'error');
+      showToast('Вкажи продукт і вагу від 1 до 5000 г.', 'error');
       return;
     }
     const scaleTo100 = 100 / baselineWeight;
@@ -2484,7 +2485,7 @@ export default function App() {
     } catch (err) {
       console.error("Error in Open Food Facts search:", err);
       if (requestId === externalSearchRequestIdRef.current) {
-        setExternalSearchMessage('Велика база тимчасово не відповідає. Спробуйте трохи пізніше.');
+        setExternalSearchMessage('Велика база тимчасово не відповідає. Спробуй трохи пізніше.');
       }
       return [];
     } finally {
@@ -2539,7 +2540,7 @@ export default function App() {
         dataQuality: p.dataQuality || 'estimate',
         needsManualNutrition: true,
         confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : null,
-        warning: p.warning || 'Підказка ШІ може бути приблизною. Введіть КБЖВ з етикетки або перевіреного джерела перед збереженням.'
+        warning: p.warning || 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
       }));
 
       aiSearchCacheRef.current.set(cacheKey, {
@@ -3060,7 +3061,7 @@ export default function App() {
   const handleRecordWeight = () => {
     const weightNum = parseFloat(weightInput);
     if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 500) {
-      showToast("Будь ласка, введіть коректне значення ваги", "error");
+      showToast("Введи коректне значення ваги", "error");
       return;
     }
     const today = getTodayString();
@@ -3120,7 +3121,7 @@ export default function App() {
     const file = e.target.files[0];
     if (!file) return;
     
-    if (!window.confirm("Увага! Імпорт резервної копії повністю замінить ваші поточні дані (історію страв, споживання води, налаштування та профіль). Бажаєте продовжити?")) {
+    if (!window.confirm("Увага! Імпорт резервної копії повністю замінить твої поточні дані (історію страв, споживання води, налаштування та профіль). Бажаєте продовжити?")) {
       e.target.value = '';
       return;
     }
@@ -3223,12 +3224,12 @@ export default function App() {
         if (restoreData.hasCredentialFields) {
           showToast("Дані успішно імпортовано! Додаток оновлено.", "success");
         } else {
-          showToast("Дані імпортовано. API-ключі не входять у резервну копію — введіть їх повторно у налаштуваннях ШІ.", "warning", { duration: 7000 });
+          showToast("Дані імпортовано. API-ключі не входять у резервну копію — введи їх повторно у налаштуваннях ШІ.", "warning", { duration: 7000 });
         }
         e.target.value = '';
       } catch (error) {
         console.error("Помилка імпорту даних:", error);
-        showToast("Не вдалося імпортувати дані. Перевірте, чи файл правильного формату та чи він не пошкоджений.\nДеталі: " + error.message, "error");
+        showToast("Не вдалося імпортувати дані. Перевір, чи файл правильного формату та чи він не пошкоджений.\nДеталі: " + error.message, "error");
       }
     };
     reader.readAsText(file);
@@ -4041,7 +4042,7 @@ export default function App() {
                     <div className="scanner-overlay">
                       {!aiPhotoNoticeAccepted && renderAiPhotoNotice(true)}
                       <div className="scanner-instruction-label">
-                        Наведіть камеру на страву
+                        Наведи камеру на страву
                       </div>
                       
                       <div className="scanner-box">
@@ -4060,7 +4061,7 @@ export default function App() {
                       </div>
                       <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 700 }}>NutriSnap AI аналізує фото...</h3>
                       <p style={{ fontSize: '13px', color: '#94a3b8', width: '80%', textAlign: 'center' }}>
-                        Зазвичай це 10-30 секунд. Якщо довше - спробуйте менше або чіткіше фото.
+                        Зазвичай це 10-30 секунд. Якщо довше - спробуй менше або чіткіше фото.
                       </p>
                     </div>
                   )}
@@ -4119,7 +4120,7 @@ export default function App() {
                           textAlign: 'left'
                         }}>
                           <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '1px' }} />
-                          <span>{scanResult.warning || "Це приблизна оцінка з фото, не точні дані з етикетки. Перед додаванням перевірте вагу та КБЖВ."}</span>
+                          <span>{scanResult.warning || "Це приблизна оцінка з фото, не точні дані з етикетки. Перед додаванням перевір вагу та КБЖВ."}</span>
                         </div>
                       )}
 
@@ -4330,8 +4331,8 @@ export default function App() {
                     <div className="scanner-overlay">
                       <div className="scanner-instruction-label">
                         {isNativeScannerSupported 
-                          ? "Наведіть камеру на штрих-код (розпізнається автоматично)" 
-                          : "Наведіть камеру на штрих-код та натисніть кнопку"}
+                          ? "Наведи камеру на штрих-код (розпізнається автоматично)" 
+                          : "Наведи камеру на штрих-код та натисни кнопку"}
                       </div>
                       
                       <div className="barcode-scanner-box">
@@ -4604,8 +4605,8 @@ export default function App() {
                       
                       <p style={{ fontSize: '13px', color: 'var(--text-dark-muted)', marginBottom: '16px', lineHeight: '1.4', textAlign: 'left' }}>
                         {barcodeCandidateProduct
-                          ? "Товар знайдено у зовнішній базі, але КБЖВ звідти можуть бути неправильними. Щоб не обманювати користувача, додаток не підставляє ці числа автоматично. Внесіть значення з етикетки, і цей штрих-код буде збережено як перевірений."
-                          : "Цього продукту ще немає в нашій перевіреній базі даних. Ви можете внести назву та КБЖВ з етикетки на 100 г, щоб додаток надалі автоматично розраховував калорійність."}
+                          ? "Товар знайдено у зовнішній базі, але КБЖВ звідти можуть бути неправильними. Тому застосунок не підставляє їх сам. Внеси значення з етикетки, і цей штрих-код буде збережено як перевірений."
+                          : "Цього продукту ще немає в нашій перевіреній базі даних. Можна внести назву та КБЖВ з етикетки на 100 г, щоб додаток надалі автоматично розраховував калорійність."}
                       </p>
 
                       <button 
@@ -4887,7 +4888,7 @@ export default function App() {
 
                   {filteredSearchFoods.length === 0 && americanFoodsCount === 0 && filteredExternalSearchFoods.length === 0 && filteredAiSearchFoods.length === 0 && !isSearchingExternal && !isSearchingAI ? (
                     <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px 20px', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                      <span>{normalizedSearchQuery.length === 1 ? 'Введіть ще один символ для пошуку у великій базі.' : selectedCategoryFilter === 'Недавні' ? 'Тут з’являться продукти, які ви додасте до щоденника.' : selectedCategoryFilter === 'Обрані' ? 'Позначте продукт зірочкою, щоб швидко знайти його тут.' : 'Продуктів не знайдено. Спробуйте іншу назву або створіть свій продукт.'}</span>
+                      <span>{normalizedSearchQuery.length === 1 ? 'Введи ще один символ для пошуку у великій базі.' : selectedCategoryFilter === 'Недавні' ? 'Тут з’являться продукти, які додаси до щоденника.' : selectedCategoryFilter === 'Обрані' ? 'Познач продукт зірочкою, щоб швидко знайти його тут.' : 'Продуктів не знайдено. Спробуй іншу назву або створи свій продукт.'}</span>
                       <button
                         className="btn-primary"
                         style={{ marginTop: '8px', padding: '8px 16px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', marginRight: 'auto' }}
@@ -5006,7 +5007,7 @@ export default function App() {
                               openCustomFoodForm({
                                 name: food.name,
                                 weight: food.weight || '100',
-                                notice: food.warning || 'Підказка ШІ може бути приблизною. Введіть КБЖВ з етикетки або перевіреного джерела перед збереженням.'
+                                notice: food.warning || 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
                               });
                             }}
                           >
@@ -5016,7 +5017,7 @@ export default function App() {
                                 {food.name}
                               </span>
                               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внесіть вручну
+                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внеси вручну
                               </span>
                             </div>
                             <div className="search-food-actions">
@@ -5571,7 +5572,7 @@ export default function App() {
               <div className="settings-group">
                 <div className="profile-grid-2col">
                   <div className="settings-row">
-                    <span className="settings-label">Ваша вага (кг):</span>
+                    <span className="settings-label">Вага, кг</span>
                     <NumberInput
                       className="settings-input"
                       aria-label="Вага профілю, кг"
@@ -5580,7 +5581,7 @@ export default function App() {
                     />
                   </div>
                   <div className="settings-row">
-                    <span className="settings-label">Ваш зріст (см):</span>
+                    <span className="settings-label">Зріст, см</span>
                     <NumberInput
                       className="settings-input"
                       aria-label="Зріст профілю, см"
@@ -5592,7 +5593,7 @@ export default function App() {
 
                 <div className="profile-grid-2col">
                   <div className="settings-row">
-                    <span className="settings-label">Ваш вік:</span>
+                    <span className="settings-label">Вік</span>
                     <NumberInput
                       className="settings-input"
                       aria-label="Вік профілю"
@@ -5634,7 +5635,7 @@ export default function App() {
                 </div>
 
                 <div className="settings-row">
-                  <span className="settings-label">Ваша фітнес-ціль:</span>
+                  <span className="settings-label">Мета</span>
                   <select 
                     className="settings-input settings-select"
                     aria-label="Фітнес-ціль"
@@ -6004,7 +6005,7 @@ export default function App() {
                       color: 'var(--text-dark-muted)', 
                       fontSize: '13px' 
                     }}>
-                      Записи ваги відсутні. Додайте вагу на вкладці <strong>Профіль</strong>, щоб почати відстеження.
+                      Записи ваги відсутні. Додай вагу на вкладці <strong>Профіль</strong>, щоб почати відстеження.
                     </div>
                   );
                 }
@@ -6297,7 +6298,7 @@ export default function App() {
                         onChange={(e) => setApiKey(e.target.value.trim() ? e.target.value : DEFAULT_API_KEY)}
                       />
                       <span className="settings-info-text">
-                        Ваш API-ключ зберігається локально у браузері на цьому пристрої та надсилається лише напряму до Google API. Не вводьте ключ на спільних пристроях.
+                        Твій API-ключ зберігається локально у браузері на цьому пристрої та надсилається лише напряму до Google API. Не вводь ключ на спільних пристроях.
                       </span>
                       {(!apiKey || apiKey.trim() === '') && (
                         <div style={{
@@ -6310,7 +6311,7 @@ export default function App() {
                           fontSize: '12px',
                           lineHeight: '1.4'
                         }}>
-                          <strong>⚠️ Увага:</strong> Для роботи ШІ-сканера, будь ласка, отримайте свій власний безкоштовний ключ на <a href="https://aistudio.google.com/" target="_blank" rel="noreferrer" style={{ color: '#f87171', textDecoration: 'underline', fontWeight: 600 }}>Google AI Studio</a> та введіть його вище.
+                          <strong>⚠️ Увага:</strong> Для роботи ШІ-сканера, отримай свій власний безкоштовний ключ на <a href="https://aistudio.google.com/" target="_blank" rel="noreferrer" style={{ color: '#f87171', textDecoration: 'underline', fontWeight: 600 }}>Google AI Studio</a> та введи його вище.
                           <div style={{ marginTop: '8px' }}>
                             <button
                               type="button"
@@ -6407,7 +6408,7 @@ export default function App() {
                           fontSize: '12px',
                           lineHeight: '1.4'
                         }}>
-                          <strong>Потрібен доступ:</strong> для GPT-сканування введіть OpenAI API-ключ або proxy endpoint.
+                          <strong>Потрібен доступ:</strong> для GPT-сканування введи OpenAI API-ключ або proxy endpoint.
                           <div style={{ marginTop: '8px' }}>
                             <button
                               type="button"
@@ -6476,7 +6477,7 @@ export default function App() {
               </div>
 
               <p className="settings-info-text" style={{ marginTop: '12px' }}>
-                Власні продукти і штрих-коди мають пріоритет над зовнішніми підказками. Імпорт CSV/JSON додає продукти у вашу локальну базу на цьому пристрої.
+                Власні продукти і штрих-коди мають пріоритет над зовнішніми підказками. Імпорт CSV/JSON додає продукти у твою локальну базу на цьому пристрої.
               </p>
 
               <div className="database-action-grid">
@@ -6561,10 +6562,10 @@ export default function App() {
               
               <div className="settings-group">
                 <p style={{ fontSize: '12px', color: 'var(--text-dark-muted)', marginBottom: '8px', lineHeight: '1.4' }}>
-                  Ви можете зберегти всі свої дані (профіль, історію споживання їжі та води, налаштування) у файл та згодом відновити їх на іншому пристрої.
+                  Можна зберегти всі свої дані (профіль, історію споживання їжі та води, налаштування) у файл та згодом відновити їх на іншому пристрої.
                 </p>
                 <p style={{ fontSize: '12px', color: 'var(--text-dark-muted)', marginBottom: '8px', lineHeight: '1.4' }}>
-                  API-ключі Gemini/OpenAI та OpenAI proxy URL не входять у резервну копію. Після відновлення введіть їх повторно у налаштуваннях ШІ.
+                  API-ключі Gemini/OpenAI та OpenAI proxy URL не входять у резервну копію. Після відновлення введи їх повторно у налаштуваннях ШІ.
                 </p>
                 
                 <div className="backup-btn-group">
@@ -6595,7 +6596,7 @@ export default function App() {
             {/* Technical Information / Credits */}
             <div style={{ textAlign: 'center', padding: '15px 0', fontSize: '11px', color: 'var(--text-dark-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
               <p>NutriSnap · Ihor Samchenko</p><p data-testid="app-version">NutriSnap {appBuildLabel}</p>
-              <p>Працює локально на вашому пристрої.</p>
+              <p>Працює локально на твоєму пристрої.</p>
               <button
                 type="button"
                 className="app-check-update-btn"
@@ -6821,7 +6822,7 @@ export default function App() {
               </div>
 
               <div style={{ fontSize: '11px', color: 'var(--text-dark-muted)', background: 'rgba(255, 255, 255, 0.03)', padding: '12px', borderRadius: '12px', marginTop: '4px', textAlign: 'left', lineHeight: '1.4', border: '1px solid rgba(255,255,255,0.03)' }}>
-                💡 <strong>Підказка:</strong> Введіть вагу та КБЖВ з етикетки для будь-якої порції. Додаток автоматично приведе продукт до 100 г і збереже його у вашій базі для наступних пошуків.
+                💡 <strong>Підказка:</strong> Введи вагу та КБЖВ з етикетки для будь-якої порції. Додаток автоматично приведе продукт до 100 г і збереже його у твоїй базі для наступних пошуків.
               </div>
             </div>
 
@@ -6891,7 +6892,7 @@ export default function App() {
                 <input 
                   type="text"
                   className="modal-input"
-                  placeholder="Введіть назву продукту"
+                  placeholder="Введи назву продукту"
                   value={fallbackName}
                   onChange={(e) => setFallbackName(e.target.value)}
                 />
@@ -6952,7 +6953,7 @@ export default function App() {
               </div>
 
               <div style={{ fontSize: '11px', color: 'var(--text-dark-muted)', background: 'rgba(255, 255, 255, 0.03)', padding: '12px', borderRadius: '12px', marginTop: '4px', textAlign: 'left', lineHeight: '1.4', border: '1px solid rgba(255,255,255,0.03)' }}>
-                💡 <strong>Підказка:</strong> Введіть назву та КБЖВ з етикетки. Після збереження продукт буде у вашій базі та прив'яжеться до штрих-коду {barcodeNotFound}.
+                💡 <strong>Підказка:</strong> Введи назву та КБЖВ з етикетки. Після збереження продукт буде у твоїй базі та прив'яжеться до штрих-коду {barcodeNotFound}.
               </div>
             </div>
 
@@ -6982,7 +6983,7 @@ export default function App() {
         <div className="app-update-banner">
           <div>
             <strong>Доступна нова версія</strong>
-            <span> Оновіть NutriSnap, щоб отримати останні виправлення.</span>
+            <span> Онови NutriSnap, щоб отримати останні виправлення.</span>
           </div>
           <button type="button" onClick={applyAppUpdate}>
             <RefreshCw size={14} />
