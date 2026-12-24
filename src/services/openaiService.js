@@ -15,6 +15,7 @@ import {
   fetchJsonWithAbortTimeout,
   isAbortError
 } from '../utils/requestTimeout.js';
+import { DEFAULT_OPENAI_MODEL } from '../constants.js';
 import { filterValidAiNutritionResults, getValidatedAiNutritionResult } from './aiNutritionValidation.js';
 
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
@@ -157,7 +158,7 @@ function getOutputText(data) {
 
 function isReasoningModel(modelName = '') {
   const normalizedModel = String(modelName).trim().toLowerCase();
-  return normalizedModel.startsWith('gpt-5') || /^o\d/.test(normalizedModel);
+  return /^gpt-[5-9]/.test(normalizedModel) || /^o\d/.test(normalizedModel);
 }
 
 function buildResponseBody(modelName, input, schemaName, schema, maxOutputTokens) {
@@ -266,7 +267,7 @@ async function requestOpenAIResponse(modelName, input, apiKey, schemaName, schem
   }
 }
 
-export async function analyzeFoodImageWithOpenAI(base64Data, apiKey, modelName = 'gpt-4o', proxyUrl = '') {
+export async function analyzeFoodImageWithOpenAI(base64Data, apiKey, modelName = DEFAULT_OPENAI_MODEL, proxyUrl = '') {
   const base64ImageBytes = await downscaleImageToBase64(base64Data, AI_FOOD_IMAGE_MAX_SIDE, AI_FOOD_IMAGE_JPEG_QUALITY);
   logAiPayload('photo payload', {
     provider: 'openai',
@@ -334,7 +335,7 @@ export async function analyzeFoodImageWithOpenAI(base64Data, apiKey, modelName =
   return validatedResult;
 }
 
-export async function detectBarcodeFromImageWithOpenAI(base64Data, apiKey, modelName = 'gpt-4o', proxyUrl = '') {
+export async function detectBarcodeFromImageWithOpenAI(base64Data, apiKey, modelName = DEFAULT_OPENAI_MODEL, proxyUrl = '') {
   const base64ImageBytes = await downscaleImageToBase64(base64Data, 1600);
   const promptText = `
     Знайди на фото штрих-код продукту (EAN-13, EAN-8, UPC-A або UPC-E).
@@ -362,7 +363,7 @@ export async function detectBarcodeFromImageWithOpenAI(base64Data, apiKey, model
   return result.barcode;
 }
 
-export async function analyzeProductPackagingImageWithOpenAI(base64Data, apiKey, modelName = 'gpt-4o', proxyUrl = '') {
+export async function analyzeProductPackagingImageWithOpenAI(base64Data, apiKey, modelName = DEFAULT_OPENAI_MODEL, proxyUrl = '') {
   const base64ImageBytes = await downscaleImageToBase64(base64Data, 1600);
   const promptText = `
     Це фото етикетки продукту харчування з таблицею харчової цінності.
@@ -410,7 +411,7 @@ export async function analyzeProductPackagingImageWithOpenAI(base64Data, apiKey,
   });
 }
 
-export async function searchSmartProductsWithOpenAI(query, apiKey, modelName = 'gpt-4o', proxyUrl = '') {
+export async function searchSmartProductsWithOpenAI(query, apiKey, modelName = DEFAULT_OPENAI_MODEL, proxyUrl = '') {
   if (!query || !query.trim()) {
     return [];
   }

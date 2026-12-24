@@ -66,7 +66,7 @@ export default {
         return jsonResponse({ error: { message: 'Invalid JSON' } }, 400, corsHeaders);
       }
 
-      const ALLOWED_MODELS = ['gpt-4o', 'gpt-4o-mini'];
+      const ALLOWED_MODELS = ['gpt-6-luna'];
       if (!parsed.model || !ALLOWED_MODELS.includes(parsed.model)) {
         return jsonResponse({ error: { message: `Model ${parsed.model} is not allowed` } }, 400, corsHeaders);
       }

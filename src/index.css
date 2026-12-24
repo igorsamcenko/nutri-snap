@@ -808,15 +808,99 @@ body.light-mode .nav-item:hover {
 .camera-placeholder {
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  color: var(--text-dark-secondary);
-  gap: 16px;
-  padding: 40px;
+  color: #e2e8f0;
+  padding: calc(188px + env(safe-area-inset-top, 0px)) 24px calc(28px + var(--app-bottom-safe-offset));
   text-align: center;
+}
+
+/* Поки вміст коротший за екран, він стоїть посередині, а довший гортається. */
+.camera-placeholder::before,
+.camera-placeholder::after {
+  content: '';
+  flex: 1 0 0;
+}
+
+.camera-placeholder > * {
+  flex-shrink: 0;
+}
+
+.camera-placeholder-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.camera-placeholder h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.camera-placeholder > p {
+  max-width: 300px;
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.camera-preview-wrapper.camera-off {
+  padding-bottom: 0;
+}
+
+.barcode-manual {
+  width: 100%;
+  max-width: 340px;
+}
+
+.camera-placeholder .barcode-manual {
+  margin-top: 16px;
+}
+
+.barcode-manual .barcode-input-wrapper {
+  margin: 0;
+}
+
+.barcode-manual .barcode-input {
+  min-width: 0;
+}
+
+.barcode-manual .btn-primary {
+  width: auto;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 14px;
+}
+
+.barcode-error {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #fca5a5;
+}
+
+.american-foods {
+  padding: 4px 0 12px;
+  text-align: center;
+}
+
+.american-foods p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-dark-muted);
 }
 
 /* Scanning Overlay Animation */
@@ -4471,4 +4555,62 @@ body.light-mode .sheet-macro-label {
 
 .btn-save-portion:hover {
   filter: brightness(1.08);
+}
+
+
+/* ============================================================================
+   Екрани камери й штрихкоду завжди темні, тож і в світлій темі текст на них світлий
+   ============================================================================ */
+body.light-mode .dark-stage .app-header .btn-secondary,
+body.light-mode .dark-stage .camera-placeholder .btn-secondary {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+}
+
+.dark-stage .camera-placeholder .btn-secondary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.light-mode .dark-stage .scanner-sub-tabs {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dark-stage .scanner-sub-tab:not(.active),
+body.light-mode .dark-stage .scanner-sub-tab:not(.active) {
+  color: #e2e8f0;
+}
+
+body.light-mode .dark-stage .barcode-input {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
+}
+
+.dark-stage .barcode-input::placeholder {
+  color: #cbd5e1;
+}
+
+.dark-stage .add-food-context,
+.dark-stage .add-food-context span {
+  color: #f8fafc;
+}
+
+body.light-mode .dark-stage .ai-photo-notice,
+body.light-mode .dark-stage .ai-photo-notice.compact {
+  background: rgba(69, 42, 9, 0.92);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+body.light-mode .dark-stage .ai-photo-notice p {
+  color: #fef3c7;
+}
+
+body.light-mode .dark-stage .ai-photo-notice button {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fffbeb;
 }

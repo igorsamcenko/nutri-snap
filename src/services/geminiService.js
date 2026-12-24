@@ -1,4 +1,5 @@
-﻿import { requestGeminiContent, SERVER_GEMINI_API_KEY } from './geminiClient.js';
+﻿import { DEFAULT_GEMINI_MODEL } from '../constants.js';
+import { getGeminiText, requestGeminiContent, SERVER_GEMINI_API_KEY } from './geminiClient.js';
 import {
   AI_FOOD_IMAGE_JPEG_QUALITY,
   AI_FOOD_IMAGE_MAX_SIDE,
@@ -99,18 +100,7 @@ const SMART_SEARCH_SCHEMA = {
   }
 };
 
-function getGenerationConfig(baseConfig, modelName) {
-  if (modelName && modelName.includes('pro')) {
-    return baseConfig;
-  }
-  return {
-    ...baseConfig,
-    thinkingConfig: { thinkingBudget: 0 }
-  };
-}
-
-
-export async function analyzeFoodImage(base64Data, apiKey, modelName = 'gemini-2.5-flash') {
+export async function analyzeFoodImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
     throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
   }
@@ -161,12 +151,11 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = 'gemini-2
         ]
       }
     ],
-    generationConfig: getGenerationConfig({
+    generationConfig: {
       responseMimeType: "application/json",
       responseSchema: FOOD_SCAN_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1200
-    }, modelName)
+      maxOutputTokens: 4000
+    }
   };
 
   try {
@@ -181,7 +170,7 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = 'gemini-2
     });
 
     // Перевірка наявності відповіді
-    const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textResponse = getGeminiText(data);
     if (!textResponse) {
       throw new Error("ШІ не зміг згенерувати відповідь для цього зображення.");
     }
@@ -218,7 +207,7 @@ export async function analyzeFoodImage(base64Data, apiKey, modelName = 'gemini-2
 /**
  * Сервіс для розпізнавання штрих-коду з фотографії через Gemini API
  */
-export async function detectBarcodeFromImage(base64Data, apiKey, modelName = 'gemini-2.5-flash') {
+export async function detectBarcodeFromImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
     throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
   }
@@ -248,17 +237,16 @@ export async function detectBarcodeFromImage(base64Data, apiKey, modelName = 'ge
         ]
       }
     ],
-    generationConfig: getGenerationConfig({
+    generationConfig: {
       responseMimeType: "application/json",
       responseSchema: BARCODE_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1200
-    }, modelName)
+      maxOutputTokens: 4000
+    }
   };
 
   try {
     const data = await requestGeminiContent(modelName, payload, apiKey);
-    const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textResponse = getGeminiText(data);
     if (!textResponse) {
       throw new Error("ШІ не зміг прочитати штрих-код з цього фото.");
     }
@@ -271,7 +259,7 @@ export async function detectBarcodeFromImage(base64Data, apiKey, modelName = 'ge
   }
 }
 
-export async function estimateFoodNutritionByName(foodName, apiKey, modelName = 'gemini-2.5-flash') {
+export async function estimateFoodNutritionByName(foodName, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
     throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
   }
@@ -302,17 +290,16 @@ export async function estimateFoodNutritionByName(foodName, apiKey, modelName = 
         ]
       }
     ],
-    generationConfig: getGenerationConfig({
+    generationConfig: {
       responseMimeType: "application/json",
       responseSchema: NAME_ESTIMATE_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1200
-    }, modelName)
+      maxOutputTokens: 4000
+    }
   };
 
   try {
     const data = await requestGeminiContent(modelName, payload, apiKey);
-    const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textResponse = getGeminiText(data);
     if (!textResponse) {
       throw new Error("ШІ не зміг згенерувати відповідь для цієї назви страви.");
     }
@@ -328,7 +315,7 @@ export async function estimateFoodNutritionByName(foodName, apiKey, modelName = 
   }
 }
 
-export async function analyzeProductPackagingImage(base64Data, apiKey, modelName = 'gemini-2.5-flash') {
+export async function analyzeProductPackagingImage(base64Data, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
     throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
   }
@@ -372,17 +359,16 @@ export async function analyzeProductPackagingImage(base64Data, apiKey, modelName
         ]
       }
     ],
-    generationConfig: getGenerationConfig({
+    generationConfig: {
       responseMimeType: "application/json",
       responseSchema: PACKAGING_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1200
-    }, modelName)
+      maxOutputTokens: 4000
+    }
   };
 
   try {
     const data = await requestGeminiContent(modelName, payload, apiKey);
-    const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textResponse = getGeminiText(data);
     if (!textResponse) {
       throw new Error("ШІ не зміг згенерувати відповідь для цього зображення.");
     }
@@ -407,7 +393,7 @@ export async function analyzeProductPackagingImage(base64Data, apiKey, modelName
   }
 }
 
-export async function searchSmartProducts(query, apiKey, modelName = 'gemini-2.5-flash') {
+export async function searchSmartProducts(query, apiKey, modelName = DEFAULT_GEMINI_MODEL) {
   if (!apiKey) {
     throw new Error("API-ключ не налаштовано. Будь ласка, введіть ваш Gemini API-ключ у налаштуваннях.");
   }
@@ -454,17 +440,16 @@ export async function searchSmartProducts(query, apiKey, modelName = 'gemini-2.5
         ]
       }
     ],
-    generationConfig: getGenerationConfig({
+    generationConfig: {
       responseMimeType: "application/json",
       responseSchema: SMART_SEARCH_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1200
-    }, modelName)
+      maxOutputTokens: 4000
+    }
   };
 
   try {
     const data = await requestGeminiContent(modelName, payload, apiKey);
-    const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const textResponse = getGeminiText(data);
     if (!textResponse) {
       throw new Error("ШІ не зміг згенерувати відповідь для пошуку продуктів.");
     }

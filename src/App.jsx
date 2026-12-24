@@ -71,7 +71,14 @@ import {
   OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META,
   USDA_FOOD_DATA_SNAPSHOT_META
 } from './data/products/extendedCatalog';
-import { GEMINI_MODEL_OPTIONS } from './constants';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_OPENAI_MODEL,
+  GEMINI_MODEL_OPTIONS,
+  OPENAI_MODEL_OPTIONS,
+  resolveGeminiModel,
+  resolveOpenAiModel
+} from './constants';
 import {
   getProductByBarcode,
   searchCachedProductsByName,
@@ -97,8 +104,10 @@ import {
   scaleNutritionPer100g
 } from './services/nutrition';
 import {
+  findFoodsByQuery,
   findReliableFoodMatchByName,
   getFoodSearchText,
+  isAmericanReferenceFood,
   rankFoodSearchResults
 } from './utils/productSearch';
 import {
@@ -181,11 +190,11 @@ import './usability.css';
 import './suite.css';
 
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
-const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
 const MAX_LOCAL_SEARCH_RESULTS = 80;
 const MAX_SEARCH_SUGGESTIONS = 6;
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const AMERICAN_FOODS_TOGGLE = { id: 'american-foods-toggle' };
 const BarcodeScanner = React.lazy(() => import('./components/BarcodeScanner'));
 
 const normalizeSearchText = normalizeProductSearchText;
@@ -364,7 +373,8 @@ export default function App() {
   const content = useRef(null);
   useEffect(() => { if(content.current) content.current.scrollTop = 0; }, [activeTab]);
   const [previousTab, setPreviousTab] = useState('dashboard');
-  const [selectedDate, setSelectedDate] = useState(getTodayString());
+  const [today, setToday] = useState(() => getTodayString());
+  const [selectedDate, setSelectedDate] = useState(today);
 
   const changeTab = (tabName) => {
     setPreviousTab(activeTab);
@@ -441,8 +451,10 @@ export default function App() {
   const [openAiApiKey, setOpenAiApiKey] = useLocalStorageState('nutrisnap_openai_apikey', '', { raw: true });
   const [openAiProxyUrl, setOpenAiProxyUrl] = useLocalStorageState('nutrisnap_openai_proxy_url', DEFAULT_OPENAI_PROXY_URL, { raw: true });
   const [scanMode, setScanMode] = useLocalStorageState('nutrisnap_scanmode', DEFAULT_API_KEY ? 'gemini' : 'mock', { raw: true });
-  const [geminiModel, setGeminiModel] = useLocalStorageState('nutrisnap_geminimodel', 'gemini-2.5-flash', { raw: true });
-  const [openAiModel, setOpenAiModel] = useLocalStorageState('nutrisnap_openai_model', DEFAULT_OPENAI_MODEL, { raw: true });
+  const [storedGeminiModel, setGeminiModel] = useLocalStorageState('nutrisnap_geminimodel', DEFAULT_GEMINI_MODEL, { raw: true });
+  const geminiModel = resolveGeminiModel(storedGeminiModel);
+  const [storedOpenAiModel, setOpenAiModel] = useLocalStorageState('nutrisnap_openai_model', DEFAULT_OPENAI_MODEL, { raw: true });
+  const openAiModel = resolveOpenAiModel(storedOpenAiModel);
   const [aiPhotoNoticeAccepted, setAiPhotoNoticeAccepted] = useLocalStorageState('nutrisnap_ai_photo_notice_ack', false);
   const [updateRegistration, setUpdateRegistration] = useState(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -480,14 +492,36 @@ export default function App() {
     <div className={`ai-photo-notice ${compact ? 'compact' : ''}`} role="note">
       <div className="ai-photo-notice-title">
         <AlertCircle size={16} />
-        <strong>Перед AI-аналізом фото</strong>
+        <strong>Перед першим фото</strong>
       </div>
       <p>
-        Фото їжі може надсилатися до обраного AI-провайдера. КБЖВ є приблизною оцінкою; NutriSnap не надає медичних порад. Перевірте і скоригуйте результат вручну перед збереженням.
+        Фото надсилається до сервісу ШІ, обраного в налаштуваннях. Калорії, білки, жири й вуглеводи він оцінює приблизно, тому перевір їх перед збереженням. Це не медична порада.
       </p>
       <button type="button" onClick={acknowledgeAiPhotoNotice}>
         Зрозуміло
       </button>
+    </div>
+  );
+
+  const renderBarcodeForm = () => (
+    <div className="barcode-manual">
+      <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper">
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          className="barcode-input"
+          aria-label="Цифри штрихкоду"
+          placeholder="Цифри під штрихкодом"
+          value={barcodeInput}
+          onChange={event => setBarcodeInput(event.target.value.replace(/\D/g, ''))}
+          maxLength={15}
+        />
+        <button type="submit" className="btn-primary" disabled={barcodeLoading}>
+          {barcodeLoading ? <RefreshCw className="spin" size={18} /> : 'Знайти'}
+        </button>
+      </form>
+      {barcodeError && <div className="barcode-error" role="alert"><AlertCircle size={14} /> {barcodeError}</div>}
     </div>
   );
 
@@ -598,7 +632,30 @@ export default function App() {
     });
   };
 
-  const streakStats = useMemo(() => getStreakStats(normalizedMeals, getTodayString(), { waterIntake }), [normalizedMeals, waterIntake]);
+  // Застосунок може провисіти відкритим до ранку: новий день починаємо без перезапуску.
+  useEffect(() => {
+    const syncToday = () => {
+      const current = getTodayString();
+      if (document.visibilityState === 'hidden' || current === today) return;
+      setToday(current);
+      if (selectedDate === today) {
+        setSelectedDate(current);
+        showToast('Почався новий день. Щоденник відкрито на сьогодні.', 'info');
+      }
+    };
+    const timer = setInterval(syncToday, 30000);
+    document.addEventListener('visibilitychange', syncToday);
+    window.addEventListener('pageshow', syncToday);
+    window.addEventListener('focus', syncToday);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncToday);
+      window.removeEventListener('pageshow', syncToday);
+      window.removeEventListener('focus', syncToday);
+    };
+  });
+
+  const streakStats = useMemo(() => getStreakStats(normalizedMeals, today, { waterIntake }), [normalizedMeals, today, waterIntake]);
   const calculateStreak = () => streakStats.currentStreak;
 
   const [theme, setTheme] = useState(() => {
@@ -2433,10 +2490,11 @@ export default function App() {
 
   const triggerAISmartSearch = async (queryToSearch) => {
     if (!queryToSearch || !queryToSearch.trim()) return;
-    if (scanMode === 'mock') return;
-
     const aiConfig = getCurrentAiConfig();
-    if (!aiConfig.apiKey) return;
+    if (scanMode === 'mock' || !aiConfig.apiKey) {
+      showToast('Щоб шукати через ШІ, обери сервіс у налаштуваннях і додай свій ключ.', 'info');
+      return;
+    }
     
     const cleanQuery = queryToSearch.trim();
     const cacheKey = `${aiConfig.provider}:${aiConfig.model}:${normalizeSearchText(cleanQuery)}`;
@@ -2550,6 +2608,8 @@ export default function App() {
     })
   ), [searchLibrary]);
 
+  // Запит, для якого відкрито американські продукти. Новий запит знову починається з українських.
+  const [americanFoodsQuery, setAmericanFoodsQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const normalizedSearchQuery = useMemo(() => normalizeSearchText(deferredSearchQuery), [deferredSearchQuery]);
   const searchTokens = useMemo(() => normalizedSearchQuery.split(/\s+/).filter(Boolean), [normalizedSearchQuery]);
@@ -2579,41 +2639,37 @@ export default function App() {
     return score;
   }, [favoriteNameSet, getFoodUsageCount]);
 
-  const queryMatchedSearchFoods = useMemo(() => {
-    if (normalizedSearchQuery.length === 1) return [];
-    if (searchTokens.length === 0) return indexedCombinedFoods;
-
-    return indexedCombinedFoods.filter(food => (
-      searchTokens.every(token => food.searchIndexText.includes(token))
-    ));
-  }, [indexedCombinedFoods, normalizedSearchQuery, searchTokens]);
-
-  const rankedSearchFoods = useMemo(() => {
-    if (
-      searchTokens.length === 0
-      || selectedCategoryFilter === 'Недавні'
-      || foodSortOption !== 'rank'
-    ) {
-      return queryMatchedSearchFoods;
+  const { localFoods, americanFoods } = useMemo(() => {
+    if (['Недавні', 'Обрані'].includes(selectedCategoryFilter)) {
+      return { localFoods: indexedCombinedFoods, americanFoods: [] };
     }
+    return {
+      localFoods: indexedCombinedFoods.filter(food => !isAmericanReferenceFood(food)),
+      americanFoods: indexedCombinedFoods.filter(isAmericanReferenceFood)
+    };
+  }, [indexedCombinedFoods, selectedCategoryFilter]);
 
-    return rankFoodSearchResults(
-      queryMatchedSearchFoods,
-      normalizedSearchQuery,
-      getFoodBaseSearchRank,
-      true
-    );
-  }, [
-    foodSortOption,
-    getFoodBaseSearchRank,
-    normalizedSearchQuery,
-    queryMatchedSearchFoods,
-    searchTokens.length,
-    selectedCategoryFilter
-  ]);
+  const localMatch = useMemo(() => (
+    normalizedSearchQuery.length === 1
+      ? { foods: [], query: normalizedSearchQuery }
+      : findFoodsByQuery(localFoods, normalizedSearchQuery)
+  ), [localFoods, normalizedSearchQuery]);
 
-  const filteredSearchFoods = useMemo(() => {
-    const filteredFoods = rankedSearchFoods.filter(food => {
+  const americanMatch = useMemo(() => (
+    normalizedSearchQuery.length < 2
+      ? { foods: [], query: normalizedSearchQuery }
+      : findFoodsByQuery(americanFoods, localMatch.query, { fixTypos: false })
+  ), [americanFoods, localMatch.query, normalizedSearchQuery]);
+
+  const rankSearchFoods = useCallback(({ foods, query }) => {
+    if (!query || selectedCategoryFilter === 'Недавні' || foodSortOption !== 'rank') return foods;
+    return rankFoodSearchResults(foods, query, getFoodBaseSearchRank, true);
+  }, [foodSortOption, getFoodBaseSearchRank, selectedCategoryFilter]);
+
+  const rankedSearchFoods = useMemo(() => rankSearchFoods(localMatch), [localMatch, rankSearchFoods]);
+
+  const filterSearchFoods = useCallback(foods => {
+    const filteredFoods = foods.filter(food => {
       if (selectedProductType !== ALL_PRODUCT_TYPES && food.productType !== selectedProductType) return false;
 
       if (['Усі', 'Недавні', 'Обрані'].includes(selectedCategoryFilter)) return true;
@@ -2675,14 +2731,29 @@ export default function App() {
       filteredFoods.sort((a, b) => getFoodUsageCount(b) - getFoodUsageCount(a));
     }
 
-    return filteredFoods.slice(0, MAX_LOCAL_SEARCH_RESULTS);
+    return filteredFoods;
   }, [
+    favoriteNameSet,
     foodSortOption,
     getFoodUsageCount,
-    rankedSearchFoods,
     selectedCategoryFilter,
     selectedProductType
   ]);
+
+  const filteredSearchFoods = useMemo(
+    () => filterSearchFoods(rankedSearchFoods).slice(0, MAX_LOCAL_SEARCH_RESULTS),
+    [filterSearchFoods, rankedSearchFoods]
+  );
+  const americanFoodsOpen = Boolean(normalizedSearchQuery) && americanFoodsQuery === normalizedSearchQuery;
+  const americanFoodsCount = useMemo(
+    () => filterSearchFoods(americanMatch.foods).length,
+    [americanMatch, filterSearchFoods]
+  );
+  const visibleAmericanFoods = useMemo(() => (
+    americanFoodsOpen
+      ? filterSearchFoods(rankSearchFoods(americanMatch)).slice(0, MAX_LOCAL_SEARCH_RESULTS)
+      : []
+  ), [americanFoodsOpen, americanMatch, filterSearchFoods, rankSearchFoods]);
 
   const filteredExternalSearchFoods = useMemo(() => externalSearchFoods.map(food => ({
     ...food,
@@ -3288,26 +3359,26 @@ export default function App() {
 
 
   // Дані аналітики за 7 днів
-  const weeklyAnalytics = useMemo(() => getWeeklyTotals(normalizedMeals, getTodayString(), {
+  const weeklyAnalytics = useMemo(() => getWeeklyTotals(normalizedMeals, today, {
     waterIntake,
     targetCalories: profile.targetCalories
   }).map(day=>{
     const target=targetsFor(journal,profile,day.dateStr);
     const goal=hasTargets(target)?Number(target.targetCalories):0;
     return {...day,goal,goalPercent:goal?Math.round(day.calories/goal*100):0};
-  }), [normalizedMeals, waterIntake, profile, journal]);
+  }), [normalizedMeals, today, waterIntake, profile, journal]);
   const weeklyAverages = useMemo(() => getWeeklyAverages(weeklyAnalytics), [weeklyAnalytics]);
 
   // Дані аналітики ваги за 30 днів
   const weightTrendData = useMemo(() => getWeightTrendData(weightLog, {
-    endDate: getTodayString(),
+    endDate: today,
     days: 30
-  }), [weightLog]);
+  }), [today, weightLog]);
   const weightAnalytics = weightTrendData.days;
   const weightTrend = weightTrendData.trend;
-  const todayWeight = useMemo(() => getWeightForDate(weightLog, getTodayString()), [weightLog]);
+  const todayWeight = useMemo(() => getWeightForDate(weightLog, today), [today, weightLog]);
 
-  const thirtyDayCaloriesAvg = useMemo(() => getThirtyDayAverage(normalizedMeals, getTodayString()), [normalizedMeals]);
+  const thirtyDayCaloriesAvg = useMemo(() => getThirtyDayAverage(normalizedMeals, today), [normalizedMeals, today]);
 
   // Перемикання дат
   const changeDate = (days) => {
@@ -3760,7 +3831,7 @@ export default function App() {
         )}
 
         {activeTab === 'scanner' && (
-          <div className="camera-view-container" style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
+          <div className={`camera-view-container ${scannerMode === 'search' ? '' : 'dark-stage'}`} style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
             {/* Top Bar on camera view */}
             <div className="app-header" style={{ position: scannerMode === 'search' ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
               <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -3833,7 +3904,7 @@ export default function App() {
 
             {/* Shared Camera Preview Wrapper */}
             {(scannerMode === 'camera' || scannerMode === 'barcode') && (
-              <div className="camera-preview-wrapper" style={{ paddingTop: 0 }}>
+              <div className={`camera-preview-wrapper ${cameraActive ? '' : 'camera-off'}`} style={{ paddingTop: 0 }}>
                 <video 
                   ref={videoRef} 
                   autoPlay 
@@ -3846,15 +3917,15 @@ export default function App() {
                 {scannerMode === 'camera' ? (
                 <>
                   {!cameraActive && (
-                    <div className="camera-placeholder" style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 'calc(130px + env(safe-area-inset-top, 0px)) 24px 24px', textAlign: 'center' }}>
-                      <div style={{ width: '80px', height: '80px', borderRadius: '24px', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--color-calories)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px', boxShadow: '0 8px 24px rgba(16, 185, 129, 0.15)', marginLeft: 'auto', marginRight: 'auto' }}>
-                        <Camera size={40} style={{ display: 'block', margin: 'auto' }} />
+                    <div className="camera-placeholder">
+                      <div className="camera-placeholder-icon">
+                        <Camera size={32} />
                       </div>
-                      <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: '800', marginBottom: '8px', color: '#f8fafc' }}>
-                        NutriSnap Фотосканер
+                      <h3>
+                        Страва на фото
                       </h3>
-                      <p style={{ fontSize: '13px', color: '#94a3b8', maxWidth: '280px', marginBottom: '24px', lineHeight: '1.6' }}>
-                        {scanMode==='mock' ? 'Фото ШІ не налаштовано. Обери сервіс у профілі або скористайся пошуком.' : 'ШІ оцінює порцію приблизно. Перевір вагу, олію, соуси та спосіб приготування.'}
+                      <p>
+                        {scanMode==='mock' ? 'Щоб оцінювати їжу з фото, обери сервіс ШІ в налаштуваннях і додай свій ключ. Пошук і штрихкод працюють і без нього.' : 'ШІ оцінює порцію приблизно. Перевір вагу, олію, соуси та спосіб приготування.'}
                       </p>
 
                       {!aiPhotoNoticeAccepted && renderAiPhotoNotice()}
@@ -3892,7 +3963,7 @@ export default function App() {
                         }}
                       >
                         <QrCode size={20} />
-                        <span>Сканувати без ШІ</span>
+                        <span>Сканувати штрихкод</span>
                       </button>
                       
                       <button
@@ -3944,11 +4015,19 @@ export default function App() {
                         <Plus size={18} />
                         <span>Внести КБЖВ вручну</span>
                       </button>
+                      <button
+                        className="btn-secondary"
+                        onClick={() => setActiveTab('settings')}
+                        disabled={!allowCameraTrigger}
+                        style={{ width: '100%', maxWidth: '260px', marginTop: '10px', justifyContent: 'center' }}
+                      >
+                        <Brain size={18} />
+                        <span>Налаштувати ШІ</span>
+                      </button>
                       <input 
                         ref={cameraFileInputRef}
                         type="file" 
                         accept="image/*" 
-                        capture="environment"
                         style={{ display: 'none' }} 
                         onChange={handleFileUpload} 
                       />
@@ -4174,15 +4253,15 @@ export default function App() {
               ) : (
                 <>
                   {!cameraActive && (
-                    <div className="camera-placeholder" style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 'calc(130px + env(safe-area-inset-top, 0px)) 24px 24px', textAlign: 'center' }}>
-                      <div style={{ width: '80px', height: '80px', borderRadius: '24px', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--color-calories)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px', boxShadow: '0 8px 24px rgba(16, 185, 129, 0.15)', marginLeft: 'auto', marginRight: 'auto' }}>
-                        <QrCode size={40} style={{ display: 'block', margin: 'auto' }} />
+                    <div className="camera-placeholder">
+                      <div className="camera-placeholder-icon">
+                        <QrCode size={32} />
                       </div>
-                      <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: '800', marginBottom: '8px', color: '#f8fafc' }}>
-                        NutriSnap Сканер штрих-кодів
+                      <h3>
+                        Товар за штрихкодом
                       </h3>
-                      <p style={{ fontSize: '13px', color: '#94a3b8', maxWidth: '280px', marginBottom: '24px', lineHeight: '1.6' }}>
-                        Увімкніть камеру або завантажте фото штрих-коду для автоматичного розпізнавання продукту.
+                      <p>
+                        Наведи камеру на штрихкод або введи цифри, надруковані під ним.
                       </p>
                       
                       {cameraError && (
@@ -4233,11 +4312,11 @@ export default function App() {
                         <Upload size={18} />
                         <span>Завантажити фото</span>
                       </button>
+                      {renderBarcodeForm()}
                       <input 
                         ref={barcodeFileInputRef}
                         type="file" 
                         accept="image/*" 
-                        capture="environment"
                         style={{ display: 'none' }} 
                         onChange={handleBarcodeFileUpload} 
                       />
@@ -4833,7 +4912,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {filteredSearchFoods.length === 0 && filteredExternalSearchFoods.length === 0 && filteredAiSearchFoods.length === 0 && !isSearchingExternal && !isSearchingAI ? (
+                  {filteredSearchFoods.length === 0 && americanFoodsCount === 0 && filteredExternalSearchFoods.length === 0 && filteredAiSearchFoods.length === 0 && !isSearchingExternal && !isSearchingAI ? (
                     <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px 20px', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
                       <span>{normalizedSearchQuery.length === 1 ? 'Введіть ще один символ для пошуку у великій базі.' : selectedCategoryFilter === 'Недавні' ? 'Тут з’являться продукти, які ви додасте до щоденника.' : selectedCategoryFilter === 'Обрані' ? 'Позначте продукт зірочкою, щоб швидко знайти його тут.' : 'Продуктів не знайдено. Спробуйте іншу назву або створіть свій продукт.'}</span>
                       <button
@@ -4857,7 +4936,25 @@ export default function App() {
                   ) : (
                     <>
                       {/* Local Results */}
-                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredSearchFoods.map(food => {
+                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && [
+                        ...filteredSearchFoods,
+                        ...(americanFoodsCount > 0 ? [AMERICAN_FOODS_TOGGLE] : []),
+                        ...visibleAmericanFoods
+                      ].map(food => {
+                        if (food === AMERICAN_FOODS_TOGGLE) return (
+                          <div key={food.id} className="american-foods">
+                            {filteredSearchFoods.length === 0 && <p>Серед українських продуктів такого не знайшлося.</p>}
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              aria-expanded={americanFoodsOpen}
+                              onClick={() => setAmericanFoodsQuery(americanFoodsOpen ? '' : normalizedSearchQuery)}
+                            >
+                              {americanFoodsOpen ? 'Сховати продукти зі США' : `Показати продукти зі США (${americanFoodsCount})`}
+                            </button>
+                            {americanFoodsOpen && <p>Це американський довідник. Звіряй англійську назву: страва може бути іншою.</p>}
+                          </div>
+                        );
                         const borderCol = food.supermarket ? getSupermarketColor(food.supermarket) : undefined;
                         const badgeClass = food.supermarket ? getSupermarketClass(food.supermarket) : '';
 
@@ -4989,7 +5086,7 @@ export default function App() {
             )}
 
             {/* Bottom Actions for Food Scanner Mode */}
-            {scannerMode === 'camera' && !scanResult && !isScanning && (
+            {scannerMode === 'camera' && cameraActive && !scanResult && !isScanning && (
               <div className="camera-actions">
                 <button 
                   className="btn-circle" 
@@ -5058,33 +5155,7 @@ export default function App() {
                   Сканувати без ШІ
                 </button>
 
-                {/* Manual entry wrapper inside camera scanner */}
-                <div style={{ width: '100%' }}>
-                  <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper" style={{ margin: 0 }}>
-                    <input 
-                      type="tel"
-                      className="barcode-input"
-                      placeholder="Штрих-код (EAN) вручну"
-                      value={barcodeInput}
-                      onChange={(e) => setBarcodeInput(e.target.value.replace(/\D/g, ''))}
-                      maxLength={15}
-                      style={{ background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                    <button 
-                      type="submit" 
-                      className="btn-primary" 
-                      style={{ width: 'auto', padding: '0 20px', margin: 0, borderRadius: '14px' }}
-                      disabled={barcodeLoading}
-                    >
-                      {barcodeLoading ? <RefreshCw className="spin" size={18} /> : "Пошук"}
-                    </button>
-                  </form>
-                  {barcodeError && (
-                    <div style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                      <AlertCircle size={12} /> {barcodeError}
-                    </div>
-                  )}
-                </div>
+                {renderBarcodeForm()}
 
                 <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', width: '100%' }}>
                   <button 
@@ -6210,7 +6281,7 @@ export default function App() {
                     value={scanMode}
                     onChange={(e) => setScanMode(e.target.value)}
                   >
-                    <option value="mock">Симуляція (Локальна база страв)</option>
+                    <option value="mock">Без ШІ, лише пошук і штрихкод</option>
                     <option value="openai">GPT (OpenAI API) - сканування їжі</option>
                     <option value="gemini">Реальний ШІ (Gemini API)</option>
                   </select>
@@ -6285,7 +6356,7 @@ export default function App() {
                               onClick={() => {
                                 setScanMode('mock');
                                 safeSetItem('nutrisnap_scanmode', 'mock');
-                                showToast("Режим сканування змінено на Симуляцію", "info");
+                                showToast("ШІ вимкнено", "info");
                               }}
                               onMouseOver={(e) => {
                                 e.currentTarget.style.background = 'rgba(255, 255, 255, 0.15)';
@@ -6296,7 +6367,7 @@ export default function App() {
                                 e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
                               }}
                             >
-                              Перемкнути на Симуляцію (Локальна база)
+                              Користуватися без ШІ
                             </button>
                           </div>
                         </div>
@@ -6314,8 +6385,9 @@ export default function App() {
                         value={openAiModel}
                         onChange={(e) => setOpenAiModel(e.target.value)}
                       >
-                        <option value="gpt-4o">GPT-4o (Точніше)</option>
-                        <option value="gpt-4o-mini">GPT-4o Mini (Швидше)</option>
+                        {OPENAI_MODEL_OPTIONS.map(model => (
+                          <option key={model.value} value={model.value}>{model.label}</option>
+                        ))}
                       </select>
                     </div>
 
@@ -6381,10 +6453,10 @@ export default function App() {
                               onClick={() => {
                                 setScanMode('mock');
                                 safeSetItem('nutrisnap_scanmode', 'mock');
-                                showToast("Режим сканування змінено на Симуляцію", "info");
+                                showToast("ШІ вимкнено", "info");
                               }}
                             >
-                              Перемкнути на Симуляцію (Локальна база)
+                              Користуватися без ШІ
                             </button>
                           </div>
                         </div>

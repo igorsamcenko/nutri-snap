@@ -1,4 +1,5 @@
 import { normalizeProductSearchText } from '../data/products/catalogPipeline.js';
+import { correctWord, createTextMatcher, createWordMatcher } from './wordForms.js';
 
 const foodSearchIndexCache = new WeakMap();
 
@@ -24,6 +25,11 @@ const isPersonalProduct = food => Boolean(
   || food?.isLearned
   || food?.source === 'manual'
   || food?.dataQuality === 'manual'
+);
+
+// Довідкова база США: назви там загальні, а страви чужі, тому в пошуку вона окремо.
+export const isAmericanReferenceFood = food => (
+  String(food?.source || '').startsWith('usda') && !isPersonalProduct(food)
 );
 
 function getFoodSearchIndex(food) {
@@ -65,6 +71,29 @@ function getFoodSearchIndex(food) {
 
 export const getFoodSearchText = food => getFoodSearchIndex(food).text;
 
+let lastWordMatchers = { query: null, matchers: [] };
+function getWordMatchers(normalizedQuery) {
+  if (lastWordMatchers.query !== normalizedQuery) {
+    lastWordMatchers = {
+      query: normalizedQuery,
+      matchers: getTokens(normalizedQuery).map(token => {
+        const matcher = createWordMatcher(token);
+        return word => word === token || Boolean(matcher?.test(word));
+      })
+    };
+  }
+  return lastWordMatchers.matchers;
+}
+
+// Та сама назва в іншому відмінку важить трохи менше за дослівний збіг.
+function getWordFormScore(value, matchers) {
+  const words = value.split(' ').filter(Boolean);
+  if (words.length === 0 || matchers.length === 0) return 0;
+  if (words.length === matchers.length && matchers.every((matches, index) => matches(words[index]))) return 18000;
+  if (!matchers.every(matches => words.some(matches))) return 0;
+  return matchers[0](words[0]) ? 16500 : 5500;
+}
+
 export function getProductQueryMatchScore(food, query, queryIsNormalized = false) {
   const normalizedQuery = queryIsNormalized ? query : normalizeProductSearchText(query);
   if (!normalizedQuery) return 0;
@@ -95,6 +124,16 @@ export function getProductQueryMatchScore(food, query, queryIsNormalized = false
   else if (aliases.some(alias => queryTokens.every(token => alias.includes(token)))) score += 7000;
   else if (queryTokens.every(token => aliasText.includes(token))) score += 6000;
 
+  if (score < 10000) {
+    const matchers = getWordMatchers(normalizedQuery);
+    score = Math.max(
+      score,
+      getWordFormScore(name, matchers),
+      getWordFormScore(displayName, matchers),
+      ...aliases.map(alias => getWordFormScore(alias, matchers) * 0.97)
+    );
+  }
+
   if (brand === normalizedQuery) score += 6000;
   else if (brand.startsWith(normalizedQuery)) score += 3500;
 
@@ -124,6 +163,45 @@ export function rankFoodSearchResults(
     }))
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(candidate => candidate.food);
+}
+
+const matchFoods = (foods, tokens) => {
+  const matchers = tokens.map(createTextMatcher);
+  return foods.filter(food => {
+    const text = food.searchIndexText || getFoodSearchText(food);
+    return matchers.every(matches => matches(text));
+  });
+};
+
+const vocabularyCache = new WeakMap();
+function getVocabulary(foods) {
+  if (!vocabularyCache.has(foods)) {
+    const words = new Map();
+    foods.forEach(food => getFoodSearchIndex(food).nameTokens.forEach(word => {
+      if (word.length > 3) words.set(word, (words.get(word) || 0) + 1);
+    }));
+    vocabularyCache.set(foods, [...words].sort((a, b) => b[1] - a[1]).map(([word]) => word));
+  }
+  return vocabularyCache.get(foods);
+}
+
+/**
+ * Шукає дослівно й за формами слів. Якщо нічого немає, пробує виправити одну помилку.
+ * Повертає і запит, за яким знайшлися продукти, щоб за ним їх упорядкувати.
+ */
+export function findFoodsByQuery(foods = [], query = '', { fixTypos = true } = {}) {
+  const normalizedQuery = normalizeProductSearchText(query);
+  const tokens = getTokens(normalizedQuery);
+  if (tokens.length === 0) return { foods, query: normalizedQuery };
+
+  const matches = matchFoods(foods, tokens);
+  if (matches.length > 0 || !fixTypos) return { foods: matches, query: normalizedQuery };
+
+  const corrected = tokens.map(token => (
+    matchFoods(foods, [token]).length > 0 ? token : correctWord(token, getVocabulary(foods))
+  ));
+  if (corrected.some(token => !token)) return { foods: [], query: normalizedQuery };
+  return { foods: matchFoods(foods, corrected), query: corrected.join(' ') };
 }
 
 const nutritionSignature = food => ['calories', 'protein', 'fat', 'carbs']

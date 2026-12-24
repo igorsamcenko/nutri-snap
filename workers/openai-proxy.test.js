@@ -17,7 +17,7 @@ function createRequest(body) {
 
 function createBody(overrides = {}) {
   return {
-    model: 'gpt-4o-mini',
+    model: 'gpt-6-luna',
     input: [{
       role: 'user',
       content: [{ type: 'input_text', text: 'Return JSON' }]

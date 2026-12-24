@@ -11,9 +11,31 @@ import {
 export const SERVER_GEMINI_API_KEY = '__nutrisnap_server_gemini_key__';
 
 export const GEMINI_MODEL_FALLBACK_CHAIN = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite'
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash'
 ];
+
+// Нові моделі замість бюджету міркувань приймають рівень, і мінімальний підтримує не кожна.
+const THINKING_LEVELS = {
+  'gemini-3.5-flash-lite': 'minimal',
+  'gemini-3.8-flash': 'low'
+};
+
+export function withModelSettings(payload, modelName) {
+  const thinkingLevel = THINKING_LEVELS[modelName];
+  if (!thinkingLevel) return payload;
+  return {
+    ...payload,
+    generationConfig: { ...payload.generationConfig, thinkingConfig: { thinkingLevel } }
+  };
+}
+
+export function getGeminiText(data) {
+  return (data?.candidates?.[0]?.content?.parts || [])
+    .filter(part => typeof part.text === 'string' && !part.thought)
+    .map(part => part.text)
+    .join('');
+}
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 2000;
@@ -32,12 +54,11 @@ function buildQuotaError(errorData) {
     return new Error(
       'Вичерпано ДЕННИЙ безкоштовний ліміт Gemini для цієї моделі. ' +
       'Ліміт оновлюється опівночі за тихоокеанським часом (~10:00 за Києвом). ' +
-      'Порада: оберіть модель gemini-2.5-flash або flash-lite у налаштуваннях — ' +
-      'у них найбільший денний ліміт (1500 запитів), на відміну від Pro (50 запитів/день).'
+      'Порада: оберіть у налаштуваннях іншу модель, у кожної свій ліміт.'
     );
   }
   return new Error(
-    'Перевищено хвилинний ліміт Gemini (free tier ≈ 10 запитів/хв). ' +
+    'Перевищено хвилинний ліміт Gemini на безкоштовному тарифі. ' +
     'Додаток автоматично повторив запит, але ліміт ще діє. ' +
     'Зачекайте 30–60 секунд і спробуйте знову.'
   );
@@ -54,7 +75,7 @@ function buildApiError(response, errorData) {
   if (response.status === 404) {
     return new Error(
       'Обрана модель Gemini не існує або застаріла. ' +
-      'Оберіть gemini-2.5-flash у налаштуваннях.'
+      'Оберіть іншу модель у налаштуваннях.'
     );
   }
   if (response.status === 400) {
@@ -99,7 +120,7 @@ export async function requestGeminiContent(modelName, payload, apiKey, options =
     for (const model of chain) {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         timeout.throwIfAborted();
-        const result = await requestOnce(model, payload, apiKey, timeout.signal);
+        const result = await requestOnce(model, withModelSettings(payload, model), apiKey, timeout.signal);
 
         if (result.ok) {
           return result.data;
