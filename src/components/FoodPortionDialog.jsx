@@ -12,6 +12,7 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
   const submitting = useRef(false);
   const [weight, setWeight] = useState(String(initialWeight || food.weight || 100));
   const [category, setCategory] = useState(initialCategory || 'Сніданок');
+  const unit = food.unit==='мл'?'мл':'г';
   const grams = parseWeight(weight);
   const valid = String(weight).trim() !== '' && Number.isFinite(grams) && grams >= 1 && grams <= 5000;
   const per100g = normalizeFoodItem(food).per100g || { calories: 0, protein: 0, fat: 0, carbs: 0 };
@@ -49,18 +50,18 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
         <label className="portion-field">Прийом їжі
           <select aria-label="Прийом їжі" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item}>{item}</option>)}</select>
         </label>
-        <label className="portion-field" htmlFor="portion-grams">Вага порції, г</label>
+        <label className="portion-field" htmlFor="portion-grams">{unit==='мл'?'Об’єм порції, мл':'Вага порції, г'}</label>
         <div className="portion-weight-control">
           <input id="portion-grams" type="text" inputMode="decimal" autoComplete="off" value={weight} onChange={event => setWeight(event.target.value)} onFocus={event => event.target.select()} aria-invalid={!valid} aria-describedby={!valid ? 'portion-error' : 'portion-basis'} />
-          <span>г</span>
+          <span>{unit}</span>
         </div>
         <div className="portion-presets">{[...new Set([50, 100, 150, 200, Number(initialWeight || food.weight || 100)])].sort((a, b) => a - b).map(value => (
-          <button type="button" key={value} aria-pressed={grams === value} onClick={() => setWeight(String(value))}>{value} г</button>
+          <button type="button" key={value} aria-pressed={grams === value} onClick={() => setWeight(String(value))}>{value} {unit}</button>
         ))}</div>
-        {!valid && <p className="portion-error" id="portion-error">Вкажіть вагу від 1 до 5000 г.</p>}
+        {!valid && <p className="portion-error" id="portion-error">Вкажіть {unit==='мл'?'об’єм':'вагу'} від 1 до 5000 {unit}.</p>}
         <div className="portion-total" aria-live="polite" aria-atomic="true"><span>У вашій порції</span><strong>{valid ? nutrition[0] : '-'} <small>ккал</small></strong></div>
         <div className="portion-macros">{['Білки', 'Жири', 'Вуглеводи'].map((label, index) => <div key={label}><strong>{valid ? nutrition[index + 1] : '-'} г</strong><span>{label}</span></div>)}</div>
-        <p className="portion-basis" id="portion-basis">На 100 г: {per100g.calories} ккал</p>
+        <p className="portion-basis" id="portion-basis">На 100 {unit}: {per100g.calories} ккал</p>
         {food.warning && <p className="portion-basis">{food.warning}</p>}
         {food.ingredients && <details className="portion-ingredients"><summary>Склад продукту</summary><p>{food.ingredients}</p></details>}
         <div className="portion-secondary-actions">

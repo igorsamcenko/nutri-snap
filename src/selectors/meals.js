@@ -217,15 +217,17 @@ export function getMacroProgress(totals = DEFAULT_TOTALS, goals = {}) {
 export function getWeeklyAverages(weeklyTotals = []) {
   const activeDays = weeklyTotals.filter(day => (Number(day.calories) || 0) > 0);
   const loggedDays = activeDays.length;
+  const waterDays = weeklyTotals.filter(day=>Number(day.water)>0);
+  const water = waterDays.length?Math.round(waterDays.reduce((sum,day)=>sum+Number(day.water),0)/waterDays.length):0;
 
   if (loggedDays === 0) {
-    return { calories: 0, protein: 0, water: 0, loggedDays: 0 };
+    return { calories: 0, protein: 0, water, loggedDays: 0 };
   }
 
   return {
     calories: Math.round(activeDays.reduce((sum, day) => sum + (Number(day.calories) || 0), 0) / loggedDays),
     protein: roundMacro(activeDays.reduce((sum, day) => sum + (Number(day.protein) || 0), 0) / loggedDays),
-    water: Math.round(activeDays.reduce((sum, day) => sum + (Number(day.water) || 0), 0) / loggedDays),
+    water,
     loggedDays
   };
 }

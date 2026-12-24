@@ -1,3 +1,10 @@
+import Remaining from './components/Remaining';
+import Recipe from './components/Recipe';
+import {DayReview, Report} from './components/Review';
+import { targetsFor } from './utils/targets';
+import { Apple, Coffee, Soup, MoonStar, Sunrise, ClipboardList } from 'lucide-react';
+import Plan from './components/Plan';
+import { plannedDay, restoreJournal } from './utils/menu';
 import { automatic, emptyProfile, restoreProfile, hasTargets } from './utils/targets';
 import React, { Suspense, useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { 
@@ -171,6 +178,7 @@ import {
 } from './utils/macroTargets';
 import { getRecentFoods } from './selectors/recentFoods';
 import './usability.css';
+import './suite.css';
 
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
@@ -353,6 +361,8 @@ const QuickPortionButtons = ({ baseWeight, name, currentWeight, preferredWeight,
 export default function App() {
   // --- Global States ---
   const [activeTab, setActiveTab] = useState('dashboard');
+  const content = useRef(null);
+  useEffect(() => { if(content.current) content.current.scrollTop = 0; }, [activeTab]);
   const [previousTab, setPreviousTab] = useState('dashboard');
   const [selectedDate, setSelectedDate] = useState(getTodayString());
 
@@ -396,6 +406,7 @@ export default function App() {
   const aiSearchInFlightKeyRef = useRef('');
   
   // Дані страв та води (ініціалізація з localStorage)
+  const [journal, updateJournal, syncJournal] = useLocalStorageState('nutrisnap_journal', {});
   const [meals, setMeals] = useLocalStorageState('nutrisnap_meals', []);
   const [waterIntake, setWaterIntake] = useLocalStorageState('nutrisnap_water', {});
   const [weightLog, setWeightLog, syncWeightLog] = useLocalStorageState('nutrisnap_weight_log', {});
@@ -592,7 +603,7 @@ export default function App() {
 
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem('nutrisnap_theme') || 'dark';
+      return localStorage.getItem('nutrisnap_theme') || 'light';
     } catch (e) {
       return 'dark';
     }
@@ -634,8 +645,8 @@ export default function App() {
   const extendedProductCatalogRef = useRef([]);
 
   // --- States for Custom Barcodes & Custom Foods ---
-  const [customBarcodes, setCustomBarcodes] = useLocalStorageState('nutrisnap_custom_barcodes', {});
-  const [customFoods, setCustomFoods] = useLocalStorageState('nutrisnap_custom_foods', []);
+  const [customBarcodes, setCustomBarcodes, syncBarcodes] = useLocalStorageState('nutrisnap_custom_barcodes', {});
+  const [customFoods, setCustomFoods, syncFoods] = useLocalStorageState('nutrisnap_custom_foods', []);
   const normalizedCustomFoods = useMemo(() => normalizeCustomFoods(customFoods), [customFoods]);
   const [rememberedFoodPortions, setRememberedFoodPortions] = useLocalStorageState('nutrisnap_food_portions', {});
   const [learnedProducts, setLearnedProductsState] = useState(() => getLearnedProducts());
@@ -684,7 +695,9 @@ export default function App() {
   };
 
 
-  const openFoodSearch = (category = getDefaultCategory()) => {
+  const [replacement,setReplacement] = useState(null);
+  const openFoodSearch = (category = getDefaultCategory(), slot = null) => {
+    setReplacement(slot);
     setPreselectedCategory(category);
     setSearchMealCategory(category);
     setScannedMealCategory(category);
@@ -768,8 +781,13 @@ export default function App() {
   // --- Sync to LocalStorage ---
   useEffect(() => {
     if (profile.targetCalories && !hasTargets(profile)) return;
-    safeSetItem('nutrisnap_profile', JSON.stringify(profile));
-  }, [profile]);
+    if (!safeSetItem('nutrisnap_profile', JSON.stringify(profile))) return;
+    if (hasTargets(profile)) {
+      const {targetCalories,targetProtein,targetCarbs,targetFat}=profile;
+      const date=getTodayString();
+      updateJournal(prev=>({...prev,history:{...prev.history,[date]:{targetCalories,targetProtein,targetCarbs,targetFat}}}));
+    }
+  }, [profile,updateJournal]);
 
   useEffect(() => {
     if (apiKey === SERVER_GEMINI_API_KEY) {
@@ -1283,7 +1301,12 @@ export default function App() {
       let extendedFoods = extendedProductCatalogRef.current;
       if (extendedFoods.length === 0) {
         try {
-          extendedFoods = await ensureExtendedProductCatalog();
+          // A cold optional catalogue must not block an already analysed photo.
+          let timer;
+          try {
+            extendedFoods = await Promise.race([ensureExtendedProductCatalog(),
+              new Promise(resolve => { timer = setTimeout(() => resolve([]), 1400); })]);
+          } finally { clearTimeout(timer); }
         } catch (error) {
           console.warn('Розширений каталог недоступний для локального зіставлення:', error);
         }
@@ -1594,6 +1617,7 @@ export default function App() {
       }
     });
 
+    if (replacement) Object.assign(newMeal,{slot:replacement,replacement:true});
     if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(confirmedResult, finalWeight);
     if (!scanResult.isCustom && !scanResult.isCustomBarcode && !scanResult.isLearned) {
@@ -2230,6 +2254,7 @@ export default function App() {
       }
     });
 
+    if (replacement) Object.assign(newMeal,{slot:replacement,replacement:true});
     if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(barcodeResult, finalWeight);
     if (!barcodeResult.isCustom && !barcodeResult.isCustomBarcode && !barcodeResult.isLearned) {
@@ -2330,6 +2355,9 @@ export default function App() {
     const finalFat = newMeal.fat;
     const finalCarbs = newMeal.carbs;
 
+    if (replacement) Object.assign(newMeal,{slot:replacement,replacement:true});
+    if (food.unit==='мл') newMeal.unit='мл';
+    if (Number.isFinite(food.fiber100)) newMeal.fiber100=food.fiber100;
     if (!setMeals(prev => [newMeal, ...prev])) return false;
     rememberFoodPortion(food, finalWeight);
     if (
@@ -2834,6 +2862,8 @@ export default function App() {
   };
 
   // --- Calculations for Current Day ---
+  const dayMenu = plannedDay(journal.menu,selectedDate);
+  const dailyProfile = targetsFor(journal,profile,selectedDate);
   const currentDayMeals = useMemo(() => getMealsByDate(normalizedMeals, selectedDate), [normalizedMeals, selectedDate]);
   const totals = useMemo(() => getDailyTotals(currentDayMeals), [currentDayMeals]);
   const currentDayMealsByCategory = useMemo(() => getMealsByCategory(currentDayMeals), [currentDayMeals]);
@@ -2948,7 +2978,7 @@ export default function App() {
 
   const handleUseAutomaticTargets = () => {
     const targets = automatic(profile);
-    if (!targets) return showToast('Заповни дані дорослого профілю та рівень активності.', 'error');
+    if (!targets) return showToast('Немає розрахунку для цих даних. Перевір вік, вагу, зріст, активність і ціль.', 'error');
     const next = { ...profile, ...targets };
     if (!safeSetItem('nutrisnap_profile', JSON.stringify(next))) return;
     setProfile(next);
@@ -2957,7 +2987,7 @@ export default function App() {
 
   const handleRecordWeight = () => {
     const weightNum = parseFloat(weightInput);
-    if (isNaN(weightNum) || weightNum <= 0) {
+    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 500) {
       showToast("Будь ласка, введіть коректне значення ваги", "error");
       return;
     }
@@ -2967,7 +2997,10 @@ export default function App() {
     const recalc = targets && window.confirm(`Перерахувати цілі для ${weightNum} кг? Нова ціль — ${targets.targetCalories} ккал. Якщо відмовишся, залишимо попередні цілі.`);
     const next = recalc ? { ...updated, ...targets } :
       { ...updated, targetsMode: hasTargets(profile) ? 'manual' : profile.targetsMode };
-    const log = { ...weightLog, [today]: weightNum };
+    let log;
+    try {
+      log = { ...JSON.parse(localStorage.getItem('nutrisnap_weight_log')||'{}'), [today]:weightNum };
+    } catch { return showToast('Не вдалося прочитати журнал ваги.', 'error'); }
     if (!safeSetItemsAtomic([['nutrisnap_weight_log', JSON.stringify(log)], ['nutrisnap_profile', JSON.stringify(next)]])) return;
     syncWeightLog(log);
     setProfile(next);
@@ -2981,6 +3014,7 @@ export default function App() {
         meals,
         waterIntake,
         weightLog,
+        journal,
         profile,
         customFoods,
         customBarcodes,
@@ -3024,6 +3058,7 @@ export default function App() {
       try {
         const importedData = parseBackupFileContent(event.target.result);
         const restoreData = prepareRestoreData(importedData);
+        const restoredJournal = restoreJournal(restoreData.journal);
         const restoredLearnedProducts = restoreData.learnedProducts?.slice(0, MAX_LEARNED_PRODUCTS);
         const restoredProfile = restoreData.profile !== undefined
           ? restoreProfile(restoreData.profile)
@@ -3039,6 +3074,7 @@ export default function App() {
           if (value !== undefined) storageEntries.push([key, String(value)]);
         };
 
+        addJsonStorageEntry('nutrisnap_journal', restoredJournal);
         addJsonStorageEntry('nutrisnap_meals', restoreData.meals);
         addJsonStorageEntry('nutrisnap_water', restoreData.waterIntake);
         addJsonStorageEntry('nutrisnap_weight_log', restoreData.weightLog);
@@ -3060,6 +3096,7 @@ export default function App() {
           throw new Error('Не вдалося зберегти резервну копію. Поточні дані відновлено.');
         }
         
+        syncJournal(restoredJournal);
         // Restore state here; DOM, state setters and toasts stay in App.jsx.
         if (restoreData.meals !== undefined) {
           setMeals(restoreData.meals);
@@ -3216,8 +3253,9 @@ export default function App() {
           else addedBarcodes += 1;
         });
 
-        setCustomFoods(nextCustomFoods);
-        setCustomBarcodes(nextCustomBarcodes);
+        if (!safeSetItemsAtomic([['nutrisnap_custom_foods',JSON.stringify(nextCustomFoods)],['nutrisnap_custom_barcodes',JSON.stringify(nextCustomBarcodes)]])) return;
+        syncFoods(nextCustomFoods);
+        syncBarcodes(nextCustomBarcodes);
         showToast(`Імпортовано ${addedFoods + addedBarcodes} нових, оновлено ${updatedFoods + updatedBarcodes}.`, "success");
       } catch (error) {
         console.error("Product database import error:", error);
@@ -3253,7 +3291,11 @@ export default function App() {
   const weeklyAnalytics = useMemo(() => getWeeklyTotals(normalizedMeals, getTodayString(), {
     waterIntake,
     targetCalories: profile.targetCalories
-  }), [normalizedMeals, waterIntake, profile.targetCalories]);
+  }).map(day=>{
+    const target=targetsFor(journal,profile,day.dateStr);
+    const goal=hasTargets(target)?Number(target.targetCalories):0;
+    return {...day,goal,goalPercent:goal?Math.round(day.calories/goal*100):0};
+  }), [normalizedMeals, waterIntake, profile, journal]);
   const weeklyAverages = useMemo(() => getWeeklyAverages(weeklyAnalytics), [weeklyAnalytics]);
 
   // Дані аналітики ваги за 30 днів
@@ -3302,7 +3344,7 @@ export default function App() {
       {/* --- App Header --- */}
       <header className="app-header">
         <div className="brand">
-          {activeTab !== 'dashboard' && (
+          {activeTab !== 'dashboard' && activeTab !== 'scanner' && (
             <button
               onClick={() => {
                 changeTab('dashboard');
@@ -3328,9 +3370,6 @@ export default function App() {
           )}
           <div className="brand-identity">
             <span className="brand-logo">NutriSnap</span>
-            <span className="brand-credit">
-              developed by <strong>Ihor Samchenko</strong>
-            </span>
           </div>
         </div>
         <button 
@@ -3343,7 +3382,7 @@ export default function App() {
       </header>
 
       {/* --- App Main Content Scroll Area --- */}
-      <main className="app-content">
+      <main ref={content} className="app-content">
         
         {/* ========================================================================= */}
         {/* 1. DASHBOARD TAB */}
@@ -3352,17 +3391,8 @@ export default function App() {
           <div>
             {/* Date Swiper */}
             <div className="diary-day-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h2 className="section-title" style={{ marginBottom: 0 }}>Мій щоденник</h2>
-                {(() => {
-                  const streak = calculateStreak();
-                  return streak > 0 ? (
-                    <div className="streak-badge" title={`Серія активності: ${streak} днів`}>
-                      <Flame size={16} className="streak-flame-icon" />
-                      <span>{streak} дн.</span>
-                    </div>
-                  ) : null;
-                })()}
+              <div>
+                <h2 className="section-title" style={{ marginBottom: 0 }}><button className="ns-link" aria-label="Календар" onClick={()=>setActiveTab('diary')}><Calendar size={20}/> Щоденник</button></h2>
               </div>
               <div className="date-picker-bar">
                 <button className="date-arrow-btn" aria-label="Попередній день" onClick={() => changeDate(-1)}>
@@ -3385,7 +3415,7 @@ export default function App() {
               </div>
             </div>
 
-            <DailySummary totals={totals} profile={profile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
+            <DailySummary totals={totals} profile={dailyProfile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
 
             {/* Water Tracker */}
             {showWaterTracker && (
@@ -3485,6 +3515,9 @@ export default function App() {
             </div>
             )}
 
+            {dayMenu?.length>0 && <button className="ns-banner" onClick={()=>setActiveTab('plan')}><ClipboardList size={20}/> Меню з конструктора · {dayMenu.length} прийомів →</button>}
+            <Remaining targets={dailyProfile} totals={totals} foods={[...recentFoods,...normalizedFavorites]} choose={(food,g)=>{openFoodSearch();selectSearchFood(food);setSearchFoodWeight(g)}}/>
+            <DayReview date={selectedDate} journal={journal} update={updateJournal} targets={dailyProfile} meals={meals.filter(m=>m.date===selectedDate)}/>
             {/* Meals Timeline */}
             <div style={{ marginTop: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
@@ -3507,7 +3540,7 @@ export default function App() {
                     <div key={cat.name} className="meal-category-card">
                       <div className="category-header">
                         <div className="category-title">
-                          <span>{cat.icon}</span>
+                          <span aria-hidden="true">{React.createElement([Sunrise,Apple,Soup,Coffee,MoonStar][categories.indexOf(cat)],{size:19})}</span>
                           <span>{cat.name}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative' }}>
@@ -3645,7 +3678,7 @@ export default function App() {
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <button type="button" className="meal-weight-edit" aria-label={`Змінити порцію: ${meal.name}`} onClick={() => openMealDetail(meal)}>{meal.weight}<Pencil size={12} /></button>
-                                    <span>г</span>
+                                    <span>{meal.unit||'г'}</span>
                                   </span>
                                 </div>
                               </div>
@@ -3821,7 +3854,7 @@ export default function App() {
                         NutriSnap Фотосканер
                       </h3>
                       <p style={{ fontSize: '13px', color: '#94a3b8', maxWidth: '280px', marginBottom: '24px', lineHeight: '1.6' }}>
-                        Фото ШІ може помилятися або впиратися в квоти. Для точного запису відкрийте ручне внесення КБЖВ з етикетки.
+                        {scanMode==='mock' ? 'Фото ШІ не налаштовано. Обери сервіс у профілі або скористайся пошуком.' : 'ШІ оцінює порцію приблизно. Перевір вагу, олію, соуси та спосіб приготування.'}
                       </p>
 
                       {!aiPhotoNoticeAccepted && renderAiPhotoNotice()}
@@ -4529,25 +4562,6 @@ export default function App() {
                     Розширена база тимчасово недоступна. Основний каталог і пошук у мережі працюють.
                   </div>
                 )}
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                  <button
-                    className="btn-primary"
-                    style={{ flex: 1, padding: '10px 14px', borderRadius: '12px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                    onClick={() => {
-                      setCustomFoodName('');
-                      setCustomFoodCalories('');
-                      setCustomFoodProtein('');
-                      setCustomFoodFat('');
-                      setCustomFoodCarbs('');
-                      setCustomFoodWeight('100');
-                      setCustomFoodEditTarget(null);
-                      setIsCustomFoodModalOpen(true);
-                    }}
-                  >
-                    <Plus size={16} />
-                    <span>Свій продукт</span>
-                  </button>
-                </div>
                 {/* Search Input Box */}
                 <div className="search-input-wrapper" style={{ position: 'relative' }}>
                   <input
@@ -4627,6 +4641,26 @@ export default function App() {
                   })()}
                 </div>
 
+                <div className="ns-recipes">
+                  <button
+                    className="btn-primary"
+                    style={{ flex: 1, padding: '10px 14px', borderRadius: '12px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    onClick={() => {
+                      setCustomFoodName('');
+                      setCustomFoodCalories('');
+                      setCustomFoodProtein('');
+                      setCustomFoodFat('');
+                      setCustomFoodCarbs('');
+                      setCustomFoodWeight('100');
+                      setCustomFoodEditTarget(null);
+                      setIsCustomFoodModalOpen(true);
+                    }}
+                  >
+                    <Plus size={16} />
+                    <span>Свій продукт</span>
+                  </button>
+                  <Recipe foods={combinedFoods} save={setCustomFoods} select={food=>{selectSearchFood(food);setSearchFoodWeight(food.defaultPortionGrams)}}/>
+                </div>
                 {!searchQuery.trim() && selectedCategoryFilter === 'Усі' && recentFoods.length > 0 && (
                   <section className="recent-foods" aria-label="Нещодавні продукти">
                     <div className="recent-foods-heading"><h3>Нещодавно додавали</h3><button type="button" onClick={() => setSelectedCategoryFilter('Недавні')}>Усі недавні</button></div>
@@ -4735,7 +4769,7 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Категорія товару та сортування */}
+                <details className="ns-filter"><summary>Категорія та сортування</summary>
                 <div className="search-sort-container" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 12px', padding: '0 4px', marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
                   <label htmlFor="product-type-filter">Категорія:</label>
                   <select
@@ -4782,6 +4816,7 @@ export default function App() {
                   </select>
                 </div>
 
+                </details>
                 {/* Results List */}
                 <div className="search-results-list">
                   {isSearchingExternal && (
@@ -5109,6 +5144,8 @@ export default function App() {
         {/* ========================================================================= */}
         {/* 3. DIARY (HISTORY) TAB */}
         {/* ========================================================================= */}
+        {activeTab==='plan' && <Plan journal={journal} update={updateJournal} date={selectedDate} go={setSelectedDate}
+          meals={meals} setMeals={setMeals} notify={showToast} search={openFoodSearch} calendar={()=>setActiveTab('diary')}/>}
         {activeTab === 'diary' && (
           <div>
             <h2 className="section-title">Історія та Щоденник</h2>
@@ -5199,7 +5236,7 @@ export default function App() {
               )}
             </div>
 
-            <DailySummary totals={totals} profile={profile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
+            <DailySummary totals={totals} profile={dailyProfile} onSetup={() => setActiveTab('profile')} onAdd={() => openFoodSearch()} />
 
             {/* List of meals by categories */}
             <div style={{ marginTop: '24px' }}>
@@ -5223,7 +5260,7 @@ export default function App() {
                     <div key={cat.name} className="meal-category-card">
                       <div className="category-header">
                         <div className="category-title">
-                          <span>{cat.icon}</span>
+                          <span aria-hidden="true">{React.createElement([Sunrise,Apple,Soup,Coffee,MoonStar][categories.indexOf(cat)],{size:19})}</span>
                           <span>{cat.name}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative' }}>
@@ -5361,7 +5398,7 @@ export default function App() {
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <button type="button" className="meal-weight-edit" aria-label={`Змінити порцію: ${meal.name}`} onClick={() => openMealDetail(meal)}>{meal.weight}<Pencil size={12} /></button>
-                                    <span>г</span>
+                                    <span>{meal.unit||'г'}</span>
                                   </span>
                                 </div>
                               </div>
@@ -5486,7 +5523,7 @@ export default function App() {
                 Цілі калорійності та макросів
               </h3>
 
-              <p className="settings-info-text">Автоматичний розрахунок для дорослих 18–90 років, 30–350 кг, 120–230 см. Можна вести щоденник без цілі або вказати власний план нижче.</p>
+              <p className="settings-info-text">Новий розрахунок за Міффліном — Сан Жеором для дорослих 18–90 років, 30–350 кг, 120–230 см. Імпортоване меню має пріоритет у дні плану.</p>
               <div className="settings-group">
                 <div className="profile-grid-2col">
                   <div className="settings-row">
@@ -5568,7 +5605,7 @@ export default function App() {
 
                 <div style={{ borderTop: '1px solid var(--border-dark)', paddingTop: '14px', marginTop: '4px' }}>
                   <span className="settings-label">
-                    Денні нормативи - {profile.targetsMode === 'manual' ? 'власний план' : 'автоматичний розрахунок'}:
+                    Денні нормативи - {profile.targetsMode === 'manual' ? 'власний план' : hasTargets(profile) ? 'автоматичний розрахунок' : 'заповни профіль'}:
                   </span>
                   <div className="settings-macros-calc">
                     <div className="target-pill">
@@ -5746,24 +5783,25 @@ export default function App() {
           <div>
             <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <BarChart2 size={20} style={{ color: 'var(--color-accent)' }} />
-              Аналітика за 7 днів
+              Прогрес за 7 днів {calculateStreak()>0 && <small> · Серія {calculateStreak()} дн.</small>}
             </h2>
 
+            <Report {...{journal,meals,profile,weightLog,waterIntake}}/>
             <div className="glass-card analytics-chart-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '14px', fontWeight: 600 }}>Калорії по днях</h3>
-                <span style={{ fontSize: '11px', color: 'var(--text-dark-muted)' }}>Ціль: {profile.targetCalories} ккал</span>
+                <span style={{ fontSize: '11px', color: 'var(--text-dark-muted)' }}>{weeklyAnalytics.at(-1).goal ? 'Сьогодні · '+weeklyAnalytics.at(-1).goal+' ккал' : 'Без цілі'}</span>
               </div>
               <div className="analytics-bars-container">
                 {weeklyAnalytics.map((day, i) => {
-                  const maxVal = Math.max(...weeklyAnalytics.map(d => Math.max(d.calories, profile.targetCalories)));
+                  const maxVal = Math.max(...weeklyAnalytics.map(d => Math.max(d.calories,d.goal,1)));
                   const barHeight = day.calories > 0 ? Math.max((day.calories / maxVal) * 100, 4) : 0;
-                  const isOver = day.calories > profile.targetCalories;
+                  const isOver = day.goal > 0 && day.calories > day.goal;
                   return (
                     <div key={i} className={`analytics-bar-col ${day.isToday ? 'today' : ''}`}>
                       <div className="analytics-bar-val">{day.calories > 0 ? day.calories : ''}</div>
                       <div className="analytics-bar-track">
-                        <div className="analytics-goal-line" style={{ bottom: `${Math.min((profile.targetCalories / maxVal) * 100, 100)}%` }} />
+                        {day.goal>0 && <div className="analytics-goal-line" style={{ bottom: `${day.goal/maxVal*100}%` }} />}
                         <div
                           className={`analytics-bar-fill ${isOver ? 'over-goal' : ''}`}
                           style={{
@@ -5835,7 +5873,7 @@ export default function App() {
             </div>
 
             <div className="glass-card" style={{ marginTop: '12px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Середні показники за тиждень</h3>
+              <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Середнє за дні із записами</h3>
               {(() => {
                 const avgCals = weeklyAverages.calories;
                 const avgProtein = weeklyAverages.protein;
@@ -5869,14 +5907,14 @@ export default function App() {
             </div>
 
             <div className="glass-card" style={{ marginTop: '12px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Виконання цілі по днях</h3>
+              <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Виконання цілі по днях</h3><p className="settings-info-text">Для дат без історії цілей використано поточний профіль.</p>
               <div className="heatmap-container">
                 {weeklyAnalytics.map((day, i) => (
                   <div key={i} className="heatmap-day" onClick={() => { setSelectedDate(day.dateStr); setActiveTab('dashboard'); }}>
                     <div
                       className="heatmap-cell"
                       style={{
-                        background: day.calories === 0
+                        background: !day.goal || day.calories === 0
                           ? 'rgba(255,255,255,0.04)'
                           : day.goalPercent >= 90 && day.goalPercent <= 110
                           ? 'rgba(16,185,129,0.7)'
@@ -5885,7 +5923,7 @@ export default function App() {
                           : `rgba(16,185,129,${day.goalPercent / 100 * 0.6 + 0.1})`,
                         border: day.isToday ? '2px solid var(--color-accent)' : '2px solid transparent'
                       }}
-                      title={`${day.goalPercent}% від цілі (${day.calories} ккал)`}
+                      title={day.goal ? `${day.goalPercent}% від цілі (${day.calories} ккал)` : 'Без цілі'}
                     >
                       {day.goalPercent > 0 && <span style={{ fontSize: '10px', fontWeight: 700, color: '#fff' }}>{day.goalPercent}%</span>}
                     </div>
@@ -6511,7 +6549,7 @@ export default function App() {
 
             {/* Technical Information / Credits */}
             <div style={{ textAlign: 'center', padding: '15px 0', fontSize: '11px', color: 'var(--text-dark-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-              <p data-testid="app-version">NutriSnap {appBuildLabel}</p>
+              <p>NutriSnap · Ihor Samchenko</p><p data-testid="app-version">NutriSnap {appBuildLabel}</p>
               <p>Працює локально на вашому пристрої.</p>
               <button
                 type="button"
@@ -6583,20 +6621,20 @@ export default function App() {
 
       {/* --- Bottom Navigation Tab Bar --- */}
       {activeTab !== 'scanner' && (
-        <nav className="bottom-nav">
+        <nav className="bottom-nav" aria-label="Розділи">
           <button 
             className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActiveTab('dashboard')}
           >
             <LayoutDashboard size={22} />
-            <span>Щоденник</span>
+            <span>Сьогодні</span>
           </button>
           <button 
-            className={`nav-item ${activeTab === 'diary' ? 'active' : ''}`}
-            onClick={() => setActiveTab('diary')}
+            className={`nav-item ${activeTab === 'plan' ? 'active' : ''}`}
+            onClick={() => setActiveTab('plan')}
           >
-            <Calendar size={22} />
-            <span>Календар</span>
+            <ClipboardList size={22} />
+            <span>План</span>
           </button>
 
           {/* Center Spacer for Floating Action Button */}
@@ -6607,7 +6645,7 @@ export default function App() {
             onClick={() => setActiveTab('analytics')}
           >
             <BarChart2 size={22} />
-            <span>Аналітика</span>
+            <span>Прогрес</span>
           </button>
           <button 
             className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`}

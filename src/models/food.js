@@ -798,7 +798,10 @@ export function createMealEntryFromLegacyMeal(legacyMeal = {}) {
 }
 
 export function normalizeMealEntry(input = {}) {
-  return createMealEntryFromLegacyMeal(input);
+  const entry=createMealEntryFromLegacyMeal(input);
+  if(input.unit==='мл') entry.unit='мл';
+  if(Number.isFinite(input.fiber100)) entry.fiber100=input.fiber100;
+  return entry;
 }
 
 export function normalizeMealEntries(meals = []) {

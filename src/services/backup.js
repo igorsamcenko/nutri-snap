@@ -26,6 +26,7 @@ const RESTORABLE_FIELDS = new Set([
   'weight_log',
   'weightLog',
   'profile',
+  'journal',
   'customFoods',
   'favorites',
   'learnedProducts',
@@ -137,6 +138,7 @@ export function createBackupPayload(appState = {}, options = {}) {
     waterIntake: appState.waterIntake,
     weight_log: appState.weightLog,
     profile: appState.profile,
+    ...(appState.journal ? {journal:appState.journal} : {}),
     customFoods: appState.customFoods,
     customBarcodes: appState.customBarcodes,
     learnedProducts: appState.learnedProducts,
@@ -183,7 +185,7 @@ export function validateBackupPayload(payload) {
     }
   }
 
-  for (const key of ['waterIntake', 'water_intake', 'weight_log', 'weightLog', 'profile', 'customBarcodes', 'rememberedFoodPortions']) {
+  for (const key of ['waterIntake', 'water_intake', 'weight_log', 'weightLog', 'profile', 'journal', 'customBarcodes', 'rememberedFoodPortions']) {
     if (hasOwn(payload, key) && !isPlainObject(payload[key])) {
       errors.push('Backup ' + key + ' field must be an object.');
     }
@@ -241,6 +243,7 @@ export function prepareRestoreData(payload = {}) {
     waterIntake: getRestoreObject(payload, 'waterIntake', 'water_intake'),
     weightLog: getRestoreObject(payload, 'weight_log', 'weightLog'),
     profile: getRestoreObject(payload, 'profile'),
+    journal: getRestoreObject(payload, 'journal'),
     customFoods: getRestoreArray(payload, 'customFoods'),
     favorites: getRestoreArray(payload, 'favorites'),
     learnedProducts: getRestoreArray(payload, 'learnedProducts'),

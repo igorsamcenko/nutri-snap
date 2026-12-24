@@ -14,8 +14,8 @@ vi.mock('../services/openFoodFactsService', () => ({
 
 const TABS = [
   ['dashboard', null],
-  ['diary', 'Щоденник'],
-  ['analytics', 'Аналітика'],
+  ['plan', 'План'],
+  ['analytics', 'Прогрес'],
   ['profile', 'Профіль'],
 ];
 
@@ -31,6 +31,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function goTo(container, tab) {
   if (tab === 'dashboard') return;
+  if (tab === 'diary') { fireEvent.click(screen.getByLabelText('Календар')); return; }
   if (tab === 'settings') {
     fireEvent.click([...container.querySelectorAll('.nav-item')].find(b => b.textContent.includes('Профіль')));
     fireEvent.click(screen.getByLabelText('Налаштування'));
@@ -56,7 +57,7 @@ function goTo(container, tab) {
 const labelOf = b => (b.getAttribute('aria-label') || b.getAttribute('title') || b.textContent || '').trim().slice(0, 60);
 
 describe('every button on every screen can be pressed without a crash', () => {
-  for (const tab of ['dashboard', 'diary', 'analytics', 'profile', 'settings', 'scanner', 'scanner-camera', 'scanner-barcode', 'portion']) {
+  for (const tab of ['dashboard', 'diary', 'plan', 'analytics', 'profile', 'settings', 'scanner', 'scanner-camera', 'scanner-barcode', 'portion']) {
     it(`screen: ${tab}`, async () => {
       seedStorage();
       const probe = render(<ErrorBoundary><App /></ErrorBoundary>);

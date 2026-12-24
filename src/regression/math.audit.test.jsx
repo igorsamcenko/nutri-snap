@@ -131,8 +131,8 @@ describe('water', () => {
   });
 });
 
-describe('profile targets (Harris-Benedict revised, as used by the app)', () => {
-  it('82 kg, 180 cm, 40 y, male, high activity, weight loss -> 2517 kcal, P164 F74 C299, water 2706', () => {
+describe('profile targets (planner defaults with Mifflin-St Jeor)', () => {
+  it('82 kg, 180 cm, 40 y, male, high activity, weight loss -> 2634 kcal, P146 F79 C335, water 2706', () => {
     const { container } = render(<App />);
     fireEvent.click([...container.querySelectorAll('.nav-item')].find(b => b.textContent.includes('Профіль')));
     fireEvent.change(screen.getByLabelText('Вага профілю, кг'), { target: { value: '82' } });
@@ -142,11 +142,9 @@ describe('profile targets (Harris-Benedict revised, as used by the app)', () => 
     fireEvent.change(screen.getByLabelText('Рівень активності'), { target: { value: 'active' } });
     fireEvent.change(screen.getByLabelText('Фітнес-ціль'), { target: { value: 'lose' } });
     const p = readJSON('nutrisnap_profile');
-    // BMR = 88.362 + 13.397*82 + 4.799*180 - 5.677*40 = 1823.656 -> 1824
-    // TDEE = 1824 * 1.725 = 3146.4 -> 3146 ; lose: 3146 * 0.8 = 2516.8 -> 2517
-    // protein 2.0*82 = 164 ; fat 0.9*82 = 73.8 -> 74 ; carbs (2517 - 74*9 - 164*4)/4 = 298.75 -> 299
+    // 1750 * 1.725 - 0.35 * 7700 / 7 = 2633.75. Adjusted mass = 81.25 kg.
     expect({ bmr: p.bmr, tdee: p.tdee, kcal: p.targetCalories, pr: p.targetProtein, fat: p.targetFat, carbs: p.targetCarbs, water: p.targetWater })
-      .toEqual({ bmr: 1824, tdee: 3146, kcal: 2517, pr: 164, fat: 74, carbs: 299, water: 2706 });
+      .toEqual({ bmr: 1750, tdee: 3019, kcal: 2634, pr: 146, fat: 79, carbs: 335, water: 2706 });
   });
 
   it('weight log: recording 80.5 kg saves it for today and recalculates targets after confirm', () => {
@@ -159,7 +157,7 @@ describe('profile targets (Harris-Benedict revised, as used by the app)', () => 
     fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80.5' } });
     fireEvent.click(screen.getByText(/Записати/));
     expect(readJSON('nutrisnap_weight_log')[dayOffset(0)]).toBe(80.5);
-    expect(readJSON('nutrisnap_profile').targetProtein).toBe(145); // 1.8 * 80.5 = 144.9 -> 145
+    expect(readJSON('nutrisnap_profile').targetProtein).toBe(134); // 1.8 * 74.3125 (adjusted weight)
   });
 });
 
@@ -167,7 +165,7 @@ describe('analytics', () => {
   it('7-day averages: kcal (641+170)/2 = 406, protein (58.7+35.4)/2 = 47.1, water (750+1500)/2 = 1125', () => {
     seedStorage();
     const { container } = render(<App />);
-    fireEvent.click([...container.querySelectorAll('.nav-item')].find(b => b.textContent.includes('Аналітика')));
+    fireEvent.click([...container.querySelectorAll('.nav-item')].find(b => b.textContent.includes('Прогрес')));
     const vals = [...container.querySelectorAll('.analytics-stat-val')].map(v => v.textContent);
     expect(vals.slice(0, 4)).toEqual(['406', '47.1г', '1125', '2/7']);
   });

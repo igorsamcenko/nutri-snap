@@ -1,0 +1,80 @@
+body {
+  --ui-surface:#16201d; --ui-text:#f4fbf8; --ui-muted:#bfd0c9; --ui-border:#324840;
+  --ui-raised:#24332e; --ui-accent-soft:#1d3931; --page:#0e1513; --link:#8dd8c9;
+  --color-protein:#72a6ff; --color-fat:#ffad77; --color-carbs:#55d68f;
+  --font-body:system-ui,sans-serif; --font-display:var(--font-body);
+}
+body.light-mode {
+  --ui-surface:white; --ui-text:#13201c; --ui-muted:#53615b; --ui-border:#d7e4dd;
+  --ui-raised:#edf2ef; --ui-accent-soft:#e9f6f2; --page:#f5f7f4; --link:#155f51;
+  --color-protein:#2f6fdd; --color-fat:#ef7a3a; --color-carbs:#19a46f;
+}
+body,body.light-mode {
+  --color-calories:var(--link); --color-accent:var(--link); --text-dark-muted:var(--ui-muted);
+  --text-dark-secondary:var(--ui-muted); --text-dark-primary:var(--ui-text); --frame-bg:var(--page);
+  --card-radius:18px; --nav-bg:var(--ui-surface); --mobile-browser-bottom-buffer:0px;
+  background:var(--page); color:var(--ui-text); font-family:var(--font-body)
+}
+body .app-container,body.light-mode .app-container {background:var(--page);color:var(--ui-text);border-radius:0;box-shadow:none;max-width:660px;max-height:none}
+.app-container::before,.app-container::after {display:none}
+body .app-container :is(.glass-card,.meal-category-card,.daily-summary,.bottom-nav,.search-food-item,.recent-foods) {
+  background:var(--ui-surface); border:1px solid var(--ui-border); box-shadow:none; backdrop-filter:none; color:var(--ui-text)
+}
+body .app-container>.app-header {background:var(--ui-surface);border-bottom:1px solid var(--ui-border);min-height:58px}
+body .app-container .brand-logo {font:750 21px var(--font-body);background:none;color:var(--ui-text);-webkit-text-fill-color:currentColor;letter-spacing:-.6px}
+body .app-container :is(.daily-add,.scan-fab,.scanner-sub-tab.active,.filter-chip.active,.portion-primary,.ns-main) {background:#176b5b;color:white;box-shadow:none}
+body .app-container .bottom-nav {width:100%;bottom:0;left:0;right:0;border-width:1px 0 0;transform:none;border-radius:0;height:calc(68px + env(safe-area-inset-bottom));padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+body .app-container .scan-fab {bottom:calc(9px + env(safe-area-inset-bottom));height:50px;width:50px}
+body .bottom-nav .nav-item span,body .bottom-nav .nav-item.active span{font-size:clamp(11px,3.4vw,13px)}
+.daily-summary-top{flex-direction:row-reverse;justify-content:space-between}
+.daily-energy{align-items:center;flex-wrap:wrap;margin-top:4px}
+.daily-energy .btn-secondary{width:auto;color:var(--link);background:var(--ui-accent-soft);padding:8px;min-height:44px}
+.diary-day-header .section-title .ns-link{font-size:18px;padding:0;background:none;color:var(--ui-text)}
+.app-container .category-title>span:first-child{color:var(--link);display:flex}
+.app-container .category-header{flex-wrap:wrap;margin-bottom:0}
+.category-header>div{max-width:100%;flex-wrap:wrap}
+.category-empty-placeholder{display:none}
+.app-container .category-meals-list{margin-top:10px}
+body .app-container .category-copy-btn{color:var(--ui-muted)!important}
+.app-container .camera-view-container:has(.search-db-container){background:var(--page)!important}
+.search-db-container{padding-inline:12px}
+.ns-card,.ns-filter {background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:18px;padding:16px;margin:12px 0;color:var(--ui-text);overflow-wrap:anywhere}
+.ns-card h3{font-size:17px}
+.ns-card p,.ns-card small,.ns-card label,.ns-filter summary{font-size:14px;line-height:1.5;color:var(--ui-muted)}
+.ns-card p{margin:8px 0}
+.ns-card a{color:var(--link);font-size:14px}
+.ns-row,.ns-actions,.ns-days,.ns-banner,.ns-link,.ns-file{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ns-row {justify-content:space-between;margin:6px 0}
+label.ns-row{border-top:1px solid var(--ui-border);padding-top:7px}
+.ns-card button,.ns-link,.ns-days button,.ns-banner,.ns-card .ns-file{font:650 14px var(--font-body);cursor:pointer;border:none;border-radius:12px;background:var(--ui-accent-soft);color:var(--link);padding:10px;min-height:44px}
+.ns-banner,.ns-file{justify-content:center;width:100%;margin-top:12px}
+.ns-file{position:relative;overflow:hidden}
+.ns-file:focus-within{outline:2px solid var(--link)}
+.ns-card .ns-file input{position:absolute;inset:0;height:100%;opacity:0;width:100%;cursor:pointer}
+.ns-actions{margin-top:10px}
+.ns-actions button{flex:auto}
+.ns-card input,.ns-card select,.ns-card textarea,.ns-filter select{border:1px solid var(--ui-border);padding:8px;background:var(--ui-raised);color:var(--ui-text);min-height:44px;font:inherit;border-radius:10px;max-width:100%}
+.ns-card input[type=number]{width:85px}
+.ns-card textarea{width:100%;resize:vertical}
+.ns-days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px}
+.ns-days button{padding:6px 0;font-size:13px}
+.ns-days button[aria-pressed=true]{background:#176b5b;color:white}
+.ns-filter{padding:0 12px}
+.ns-filter summary,.ns-card summary{padding:12px 0;cursor:pointer;font-weight:650;color:var(--link)}
+.ns-card [role=alert]{color:var(--ui-text);font-weight:600}
+.ns-card .ns-row span{font-variant-numeric:tabular-nums}
+@media(max-width:370px){.ns-card{padding:12px}.app-container .camera-view-container>.app-header{padding-inline:10px!important}.scanner-sub-tab{font-size:12px!important}.diary-day-header{gap:2px}}
+body.light-mode .app-container .bottom-nav .nav-item {color:#53615b}
+body.light-mode .app-container .bottom-nav .nav-item.active {color:#155f51}
+body .app-container .analytics-stat-label,body .app-container .analytics-stat-sub,body .app-container .analytics-bar-label,body .app-container .analytics-bar-day {color:var(--ui-muted)}
+.ns-recipes {display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.ns-recipes .ns-card{width:100%;min-width:0}
+.ns-recipes>.btn-primary {background:#176b5b;color:white;min-height:44px}
+.ns-recipes:has(.ns-card)>.btn-primary{display:none!important}
+.app-content .ns-card summary{list-style-position:inside}
+.app-content details.ns-card{padding-block:2px}
+.app-content details.ns-card[open]{padding-bottom:14px}
+body .app-container .diary-day-header{margin-bottom:12px;gap:3px}
+body .app-container .search-input-field{font-size:16px}
+body .app-container .meal-emoji{display:none}
+body .app-container .app-content .category-header .category-title{font-size:14px}
