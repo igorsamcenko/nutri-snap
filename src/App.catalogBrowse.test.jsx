@@ -38,4 +38,41 @@ describe('quick food search',()=>{
     await waitFor(()=>{const rows=[...container.querySelectorAll('.search-food-item')];expect(rows.some(row=>row.textContent.includes('Галичина')&&row.textContent.includes('55 ккал'))).toBe(true);expect(rows.some(row=>row.textContent.includes('Типові значення'))).toBe(false);});
     expect(loadGenericProductCatalog).not.toHaveBeenCalled();
   });
+  it('shows categories immediately and filters with no optional catalogue imports', async () => {
+    const {container}=render(<App/>);
+    fireEvent.click(container.querySelector('.scan-fab'));
+    const categories=screen.getByRole('region',{name:'Категорії продуктів'});
+    const rows=()=>[...container.querySelectorAll('.search-food-item')];
+    const select=key=>{
+      if(!within(categories).queryByRole('button',{name:key,exact:true})) fireEvent.click(within(categories).getByRole('button',{name:'Змінити'}));
+      fireEvent.click(within(categories).getByRole('button',{name:key,exact:true}));
+    };
+    expect(rows()).toHaveLength(8);
+    expect(rows().map(row=>row.textContent).join(' ')).toContain('Риба та морепродукти');
+    select('Молочне');
+    expect(rows().length).toBeGreaterThan(5);
+    expect(rows().every(row=>row.textContent.includes('Молочне'))).toBe(true);
+    expect(rows().some(row=>row.textContent.includes('Куряче філе'))).toBe(false);
+    select('Риба та морепродукти');
+    expect(rows().some(row=>row.textContent.includes('Хек'))).toBe(true);
+    expect(rows().some(row=>row.textContent.includes('Лосось сирий'))).toBe(true);
+    select('Крупи та макарони');
+    expect(rows()).toHaveLength(20);
+    fireEvent.click(screen.getByRole('button',{name:'Показати ще продукти'}));
+    expect(rows().length).toBeGreaterThan(20);
+    expect(rows().every(row=>row.textContent.includes('Крупи та макарони'))).toBe(true);
+    expect(loadPackagedProductCatalog).not.toHaveBeenCalled();
+    expect(loadGenericProductCatalog).not.toHaveBeenCalled();
+    select('Усі категорії');
+    expect(rows()).toHaveLength(8);
+    fireEvent.click(within(categories).getByRole('button',{name:'Ще категорії'}));
+    select('Бобові');
+    expect(rows().some(row=>row.textContent.includes('Квасоля'))).toBe(true);
+    fireEvent.click(within(categories).getByRole('button',{name:'Моя база'}));
+    expect(within(categories).getByRole('button',{name:'Моя база'}).getAttribute('aria-pressed')).toBe('true');
+    select('Усі категорії');
+    fireEvent.change(screen.getByLabelText('Пошук продуктів'),{target:{value:'яблуко'}});
+    await waitFor(()=>expect(rows()).toHaveLength(1));
+  });
+
 });

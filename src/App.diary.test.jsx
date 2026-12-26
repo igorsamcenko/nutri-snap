@@ -48,9 +48,7 @@ describe('diary food entry', () => {
   it('filters the product catalogue by a separate product category', async () => {
     const { container } = render(<App />);
     fireEvent.click(container.querySelector('.scan-fab'));
-    fireEvent.change(screen.getByLabelText('Категорія:'), {
-      target: { value: 'Риба та морепродукти' }
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Риба та морепродукти', exact: true }));
 
     await waitFor(() => {
       const rows = [...container.querySelectorAll('.search-food-item')];
@@ -89,6 +87,7 @@ describe('diary food entry', () => {
     fireEvent.click(container.querySelector('.scan-fab'));
     expect(container.querySelectorAll('.search-food-item').length).toBeGreaterThan(0);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Моя база', exact: true }));
     fireEvent.click(container.querySelector('.search-edit-btn'));
     expect(container.querySelectorAll('.search-food-item')).toHaveLength(0);
 

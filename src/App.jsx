@@ -188,6 +188,18 @@ const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
 const MAX_LOCAL_SEARCH_RESULTS = 80;
 const MAX_BASIC_SEARCH_RESULTS = 20;
+const QUICK_FOOD_CATEGORIES = [
+  [ALL_PRODUCT_TYPES, 'Усі', '▦'],
+  ['Молочне', 'Молочне', '🥛'],
+  ['М’ясо та птиця', 'М’ясо', '🍗'],
+  ['Риба та морепродукти', 'Риба', '🐟'],
+  ['Крупи та макарони', 'Крупи', '🍚'],
+  ['Овочі та фрукти', 'Овочі й фрукти', '🥦'],
+  ['Яйця', 'Яйця', '🥚'],
+  ['Хліб і випічка', 'Хліб', '🍞'],
+  ['Напої', 'Напої', '☕'],
+];
+const OTHER_FOOD_CATEGORIES = PRODUCT_TYPES.filter(type => !QUICK_FOOD_CATEGORIES.some(([key]) => key === type));
 const BASIC_PRODUCT_CATALOG = buildBasicCatalog(productCatalog);
 const MAX_SEARCH_SUGGESTIONS = 6;
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -383,6 +395,25 @@ export default function App() {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Усі');
   const [selectedProductType, setSelectedProductType] = useState(ALL_PRODUCT_TYPES);
   const [foodSortOption, setFoodSortOption] = useState('rank');
+  const [browseMore, setBrowseMore] = useState(0);
+  const [showOtherCategories, setShowOtherCategories] = useState(false);
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(true);
+  const chooseFoodType = (type) => {
+    setCategoryPickerOpen(type === ALL_PRODUCT_TYPES && !searchQuery.trim());
+    setSelectedProductType(type);
+    setSelectedCategoryFilter('Усі');
+    setBrowseMore(0);
+    setShowSuggestions(false);
+    setShowCatalogVariants(false);
+  };
+  const chooseFoodScope = (scope) => {
+    setCategoryPickerOpen(false);
+    setSelectedCategoryFilter(scope);
+    setSelectedProductType(ALL_PRODUCT_TYPES);
+    setBrowseMore(0);
+    setShowSuggestions(false);
+    setShowCatalogVariants(false);
+  };
   const [selectedSearchFood, setSelectedSearchFood] = useState(null);
   const [searchFoodWeight, setSearchFoodWeight] = useState(100);
   const [searchMealCategory, setSearchMealCategory] = useState('Сніданок');
@@ -722,6 +753,10 @@ export default function App() {
     setSearchQuery('');
     setShowCatalogVariants(false);
     setSelectedCategoryFilter('Усі');
+    setSelectedProductType(ALL_PRODUCT_TYPES);
+    setBrowseMore(0);
+    setShowOtherCategories(false);
+    setCategoryPickerOpen(true);
     setScannerMode('search');
     setPreviousTab(activeTab === 'scanner' ? 'dashboard' : activeTab);
     setActiveTab('scanner');
@@ -1327,6 +1362,8 @@ export default function App() {
           setSearchQuery(fallbackSearchName);
           setShowCatalogVariants(false);
           setSelectedCategoryFilter('Усі');
+          setSelectedProductType(ALL_PRODUCT_TYPES);
+          setBrowseMore(0);
           setScannerMode('search');
           setCameraRequested(false);
           stopCamera();
@@ -2690,9 +2727,6 @@ export default function App() {
       if (selectedCategoryFilter === 'Обід') return food.category === 'Обід';
       if (selectedCategoryFilter === 'Вечеря') return food.category === 'Вечеря';
       if (selectedCategoryFilter === 'Перекуси') return food.category === 'Перекус' || food.category === 'Перший перекус' || food.category === 'Другий перекус';
-      if (selectedCategoryFilter === 'Обрані') {
-        return favoriteNameSet.has(normalizeSearchText(food.name));
-      }
       return true;
     });
 
@@ -2710,14 +2744,28 @@ export default function App() {
       filteredFoods.sort((a, b) => getFoodUsageCount(b) - getFoodUsageCount(a));
     }
 
-    return filteredFoods.slice(0, expandedBrowse || scopedPrivateSearch ? MAX_LOCAL_SEARCH_RESULTS : MAX_BASIC_SEARCH_RESULTS);
+    return filteredFoods;
   }, [
     foodSortOption,
     getFoodUsageCount,
     rankedSearchFoods,
     selectedCategoryFilter,
-    selectedProductType, expandedBrowse, scopedPrivateSearch
+    selectedProductType
   ]);
+
+  const isBrowseHome = !normalizedSearchQuery && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі' && foodSortOption === 'rank';
+  const visibleSearchFoods = useMemo(() => {
+    if (isBrowseHome) {
+      const firstByType = new Map();
+      for (const food of filteredSearchFoods) {
+        if (!firstByType.has(food.productType)) firstByType.set(food.productType, food);
+      }
+      const first = QUICK_FOOD_CATEGORIES.slice(1).map(([key]) => firstByType.get(key)).filter(Boolean);
+      const firstIds = new Set(first.map(food => food.id));
+      return browseMore ? [...first, ...filteredSearchFoods.filter(food => !firstIds.has(food.id))].slice(0, first.length + browseMore * MAX_BASIC_SEARCH_RESULTS) : first;
+    }
+    return filteredSearchFoods.slice(0, (expandedBrowse || scopedPrivateSearch ? MAX_LOCAL_SEARCH_RESULTS : MAX_BASIC_SEARCH_RESULTS) + browseMore * MAX_BASIC_SEARCH_RESULTS);
+  }, [filteredSearchFoods, isBrowseHome, browseMore, expandedBrowse, scopedPrivateSearch]);
 
   const filteredExternalSearchFoods = useMemo(() => (expandedBrowse || (explicitExternalQuery && explicitExternalQuery === normalizedSearchQuery) ? externalSearchFoods : []).filter(isCatalogBrowseSafe).map(food => ({
     ...food,
@@ -2741,8 +2789,8 @@ export default function App() {
 
   const searchSuggestions = useMemo(() => {
     if (searchTokens.length === 0 || normalizedSearchQuery.length === 1 || !showSuggestions) return [];
-    return rankedSearchFoods.slice(0, MAX_SEARCH_SUGGESTIONS);
-  }, [normalizedSearchQuery.length, rankedSearchFoods, searchTokens.length, showSuggestions]);
+    return filteredSearchFoods.slice(0, MAX_SEARCH_SUGGESTIONS);
+  }, [normalizedSearchQuery.length, filteredSearchFoods, searchTokens.length, showSuggestions]);
 
   const databaseStats = useMemo(() => {
     const sourceCounts = [...productCatalog, ...extendedProductCatalog].reduce((acc, food) => {
@@ -4637,6 +4685,8 @@ export default function App() {
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
+                      setCategoryPickerOpen(!e.target.value.trim() && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі');
+                      setBrowseMore(0);
                       setShowCatalogVariants(false);
                       setExplicitExternalQuery('');
                       setShowSuggestions(true);
@@ -4708,6 +4758,29 @@ export default function App() {
                   })()}
                 </div>
 
+                <section className="catalog-navigation" aria-label="Категорії продуктів">
+                  {!categoryPickerOpen ? <div className="catalog-category-summary">
+                    <strong>{selectedProductType !== ALL_PRODUCT_TYPES ? selectedProductType : selectedCategoryFilter !== 'Усі' ? selectedCategoryFilter : 'Усі категорії'}</strong>
+                    <button type="button" className="catalog-more-categories" aria-expanded={false} onClick={() => setCategoryPickerOpen(true)}>Змінити</button>
+                    {(selectedProductType !== ALL_PRODUCT_TYPES || selectedCategoryFilter !== 'Усі') && <button type="button" className="catalog-more-categories" onClick={() => chooseFoodType(ALL_PRODUCT_TYPES)}>Усі</button>}
+                  </div> : <>
+                  <div className="catalog-navigation-heading"><h3>Категорії продуктів</h3><button type="button" className="catalog-more-categories" aria-expanded={showOtherCategories} onClick={() => setShowOtherCategories(value => !value)}>{showOtherCategories ? 'Згорнути' : 'Ще категорії'}</button></div>
+                  <div className="catalog-category-grid">
+                    {QUICK_FOOD_CATEGORIES.map(([key, label, icon]) => (
+                      <button type="button" key={key} className="catalog-category" aria-pressed={selectedCategoryFilter === 'Усі' && selectedProductType === key} aria-label={key} onClick={() => chooseFoodType(key)}>
+                        <span aria-hidden="true" className="catalog-category-icon">{icon}</span><span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {showOtherCategories && <div id="other-food-categories" className="catalog-category-grid catalog-category-other">
+                    {OTHER_FOOD_CATEGORIES.map(key => <button type="button" key={key} className="catalog-category" aria-pressed={selectedCategoryFilter === 'Усі' && selectedProductType === key} onClick={() => chooseFoodType(key)}>{key}</button>)}
+                  </div>}
+                  </>}
+                  <div className="catalog-personal-grid" aria-label="Мої продукти">
+                    {['Недавні', 'Обрані', 'Моя база', 'Часті'].map(filter => <button type="button" key={filter} className="filter-chip" aria-pressed={selectedCategoryFilter === filter} onClick={() => chooseFoodScope(filter)}>{filter}</button>)}
+                  </div>
+                </section>
+
                 <div className="ns-recipes">
                   <button
                     className="btn-secondary"
@@ -4728,9 +4801,9 @@ export default function App() {
                   </button>
                   <Recipe foods={combinedFoods} save={setCustomFoods} select={food=>{selectSearchFood(food);setSearchFoodWeight(food.defaultPortionGrams)}}/>
                 </div>
-                {!searchQuery.trim() && selectedCategoryFilter === 'Усі' && recentFoods.length > 0 && (
+                {!searchQuery.trim() && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі' && recentFoods.length > 0 && (
                   <section className="recent-foods" aria-label="Нещодавні продукти">
-                    <div className="recent-foods-heading"><h3>Нещодавно додавали</h3><button type="button" onClick={() => setSelectedCategoryFilter('Недавні')}>Усі недавні</button></div>
+                    <div className="recent-foods-heading"><h3>Нещодавно додавали</h3><button type="button" onClick={() => chooseFoodScope('Недавні')}>Усі недавні</button></div>
                     {recentFoods.slice(0, 3).map(food => (
                       <button type="button" className="recent-food-row" key={food.id} onClick={() => selectSearchFood(food)}>
                         <span className="recent-food-icon" aria-hidden="true">{food.icon || '🍽️'}</span>
@@ -4741,47 +4814,16 @@ export default function App() {
                   </section>
                 )}
 
-                {/* Filter Chips */}
-                <div className="filter-chips-container">
-                  {['Усі', 'Недавні', 'Обрані', 'Моя база', 'Часті', 'Супермаркети', 'Страви', 'Сніданок', 'Обід', 'Вечеря', 'Перекуси'].map(filter => (
-                    <button
-                      key={filter}
-                      className={`filter-chip ${selectedCategoryFilter === filter ? 'active' : ''}`}
-                      onClick={() => setSelectedCategoryFilter(filter)}
-                    >
-                      {filter}
-                    </button>
-                  ))}
+                <details className="ns-filter"><summary>Додаткові фільтри та сортування</summary>
+                <div className="catalog-secondary-grid">
+                  {['Супермаркети', 'Страви', 'Сніданок', 'Обід', 'Вечеря', 'Перекуси'].map(filter => <button type="button" key={filter} className="filter-chip" aria-pressed={selectedCategoryFilter === filter} onClick={() => chooseFoodScope(filter)}>{filter}</button>)}
                 </div>
-
-                <details className="ns-filter"><summary>Категорія та сортування</summary>
                 <div className="search-sort-container" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 12px', padding: '0 4px', marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
-                  <label htmlFor="product-type-filter">Категорія:</label>
-                  <select
-                    id="product-type-filter"
-                    value={selectedProductType}
-                    onChange={(event) => setSelectedProductType(event.target.value)}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
-                      borderRadius: '6px',
-                      color: 'var(--text-dark)',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    <option value={ALL_PRODUCT_TYPES}>{ALL_PRODUCT_TYPES}</option>
-                    {PRODUCT_TYPES.map(productType => (
-                      <option key={productType} value={productType}>{productType}</option>
-                    ))}
-                  </select>
                   <label htmlFor="food-sort-option">Сортувати за:</label>
                   <select 
                     id="food-sort-option"
                     value={foodSortOption} 
-                    onChange={(e) => setFoodSortOption(e.target.value)}
+                    onChange={(e) => {setFoodSortOption(e.target.value);setBrowseMore(0);}}
                     style={{
                       background: 'rgba(255, 255, 255, 0.05)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -4809,6 +4851,7 @@ export default function App() {
                     {!hasBasicMatch && !showCatalogVariants && <button type="button" className="btn-secondary" onClick={() => setShowCatalogVariants(true)}>Шукати в усіх джерелах</button>}
                   </div>
                 )}
+                <div className="catalog-result-heading"><h3>{isBrowseHome ? 'Прості продукти на щодень' : selectedProductType !== ALL_PRODUCT_TYPES ? selectedProductType : selectedCategoryFilter !== 'Усі' ? selectedCategoryFilter : 'Результати пошуку'}</h3><span>{visibleSearchFoods.length} із {filteredSearchFoods.length}</span></div>
                 {/* Results List */}
                 <div className="search-results-list">
                   {isSearchingExternal && (
@@ -4849,7 +4892,7 @@ export default function App() {
                   ) : (
                     <>
                       {/* Local Results */}
-                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredSearchFoods.map(food => {
+                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && visibleSearchFoods.map(food => {
                         const borderCol = food.supermarket ? getSupermarketColor(food.supermarket) : undefined;
                         const badgeClass = food.supermarket ? getSupermarketClass(food.supermarket) : '';
 
@@ -4967,6 +5010,7 @@ export default function App() {
                     </>
                   )}
                 </div>
+                {!isCustomFoodModalOpen && visibleSearchFoods.length < filteredSearchFoods.length && <button type="button" className="btn-secondary catalog-more-products" onClick={() => setBrowseMore(value => value + 1)}>Показати ще продукти</button>}
                 <div className="catalog-extra-actions">
                 {searchQuery.trim().length >= 3 && ['Усі', 'Супермаркети'].includes(selectedCategoryFilter) && (
                   <div style={{ padding: '0 16px 10px' }}>

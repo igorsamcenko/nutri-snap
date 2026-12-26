@@ -287,3 +287,27 @@ button.search-food-item { width: 100%; text-align: left; color: inherit; }
 .catalog-scope { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 2px 4px 12px; color: var(--ui-text); font-size: 13px; font-weight: 650; }
 .catalog-scope .btn-secondary { width: auto; min-height: 44px; padding: 8px 12px; margin: 0; }
 .catalog-extra-actions:not(:empty) { margin-top: 16px; }
+
+/* Keep food groups within the phone viewport, not in a hidden scroller. */
+.catalog-navigation { margin: 12px 0 8px; }
+.catalog-navigation-heading, .catalog-result-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.catalog-navigation-heading h3, .catalog-result-heading h3 { color:var(--ui-text); font-size:14px; font-weight:750; margin:0; }
+.catalog-more-categories { color:var(--link); font-weight:650; background:none; border:0; min-height:44px; padding:4px 8px; cursor:pointer; font-size:12px; }
+.catalog-category-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.catalog-category { display:flex; align-items:center; justify-content:center; gap:5px; flex-wrap:wrap; background:var(--ui-surface); color:var(--ui-text); border:1px solid var(--ui-border); border-radius:12px; padding:8px 4px; font-size:12px; font-weight:650; line-height:1.25; min-height:44px; min-width:0; cursor:pointer; }
+.catalog-category-icon { font-size:18px; line-height:1; flex-shrink:0; }
+.catalog-category[aria-pressed=true], .catalog-personal-grid .filter-chip[aria-pressed=true], .catalog-secondary-grid .filter-chip[aria-pressed=true] { background:#166759; color:#fff; border-color:#248f7c; }
+.catalog-category-other { margin-top:7px; }
+.catalog-personal-grid, .catalog-secondary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px; }
+.catalog-secondary-grid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:12px; }
+.catalog-personal-grid .filter-chip, .catalog-secondary-grid .filter-chip { min-height:44px; white-space:normal; min-width:0; padding:6px 4px; font-size:12px; }
+.catalog-result-heading { margin:14px 4px 8px; }
+.catalog-result-heading span { color:var(--ui-muted); font-size:12px; white-space:nowrap; }
+.catalog-more-products { min-height:44px; width:100%; margin:8px 0; }
+@media(max-width:360px) { .catalog-category { min-height:52px; flex-direction:column; } .catalog-personal-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Keep search and selected category compact, leaving space for food cards. */
+.search-db-container .search-input-wrapper { padding:8px 0 0; margin-bottom:0; }
+.catalog-navigation { margin-top:4px; }
+.catalog-category-summary { display:flex; gap:8px; align-items:center; padding:0 8px; border:1px solid var(--ui-border); border-radius:12px; background:var(--ui-surface); }
+.catalog-category-summary strong { flex:1; color:var(--ui-text); font-size:13px; overflow-wrap:anywhere; }

@@ -33,6 +33,21 @@ describe('product type inference', () => {
     expect(inferProductType({ name })).toBe(expectedType);
   });
 
+  it.each([
+    ['Куряче філе сире','М’ясо та птиця'],
+    ['Хек філе сире','Риба та морепродукти'],
+    ['Картопля сира','Овочі та фрукти'],
+    ['Нектарин','Овочі та фрукти'],
+    ['Молоко 2,5%','Молочне'],
+    ['Вівсянка варена на молоці','Крупи та макарони'],
+    ['Капучино без цукру','Напої'],
+    ['Полуниця','Овочі та фрукти'],
+    ['Пшоно','Крупи та макарони'],
+    ['Плов з куркою','Готові страви'],
+  ])('classifies common food %s by its main ingredient', (name, expectedType) => {
+    expect(inferProductType({name})).toBe(expectedType);
+  });
+
   it('keeps a valid manually assigned type', () => {
     expect(inferProductType({ name: 'Набір продуктів', productType: 'Снеки' })).toBe('Снеки');
   });
