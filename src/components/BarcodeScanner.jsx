@@ -56,13 +56,13 @@ export default function BarcodeScanner({ onDetected, onError, onClose, onFallbac
   }, []);
 
   return (
-    <div className="barcode-scanner-overlay">
+    <div className="barcode-scanner-overlay camera-dark-surface">
       <video ref={videoRef} className="barcode-scanner-video" muted playsInline />
       <div className="barcode-scanner-frame" aria-hidden="true" />
       {starting && <p className="barcode-scanner-status">Запуск камери...</p>}
       <div className="barcode-scanner-actions">
         <button type="button" className="btn-secondary" onClick={onFallback}>
-          Не виходить, сканувати фото
+          Не виходить: фото або ручний ввід
         </button>
         <button type="button" className="btn-primary" onClick={onClose}>
           Закрити

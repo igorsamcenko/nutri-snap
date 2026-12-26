@@ -11,10 +11,22 @@ export function hasTargets(p) {
   return p?.targetCalories > 0 && p.targetProtein >= 0 && p.targetFat >= 0 &&
     p.targetCarbs >= 0 && Math.abs(p.targetCalories - p.targetProtein*4 - p.targetFat*9 - p.targetCarbs*4) <= 4;
 }
+const profileRanges = { weight: [30, 350, 'кг'], height: [120, 230, 'см'], age: [18, 90, 'років'] };
+export function validateProfileNumber(key, draft) {
+  const range = profileRanges[key];
+  if (!range) return '';
+  const text = String(draft ?? '').trim();
+  const value = Number(text);
+  const [min, max, unit] = range;
+  if (!/^\d+(?:\.\d*)?$/.test(text) || !Number.isFinite(value) || value < min || value > max || (key === 'age' && !Number.isInteger(value))) {
+    return `Вкажи число від ${min} до ${max} ${unit}${key === 'age' ? ' (цілі роки)' : ''}.`;
+  }
+  return '';
+}
+
 export function automatic(p) {
   const weight = Number(p.weight);
-  if (!(weight >= 30 && weight <= 350 && p.height >= 120 && p.height <= 230 &&
-    p.age >= 18 && p.age <= 90 && ['male','female'].includes(p.gender) &&
+  if (!(Object.keys(profileRanges).every(key => !validateProfileNumber(key, p[key])) && ['male','female'].includes(p.gender) &&
     ['sedentary','light','moderate','active','veryActive'].includes(p.activityLevel))) return null;
   // Same default pace, reference weight and macro rules as the nutrition planner.
   // Imported plans have their own issued targets and never pass through this function.

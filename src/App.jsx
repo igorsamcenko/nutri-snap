@@ -1,11 +1,12 @@
 import Remaining from './components/Remaining';
+import AccessibleModal from './components/AccessibleModal';
 import Recipe from './components/Recipe';
 import {DayReview, Report} from './components/Review';
 import { targetsFor } from './utils/targets';
 import { Apple, Coffee, Soup, MoonStar, Sunrise, ClipboardList } from 'lucide-react';
 import Plan from './components/Plan';
 import { plannedDay, restoreJournal } from './utils/menu';
-import { automatic, emptyProfile, restoreProfile, hasTargets } from './utils/targets';
+import { automatic, emptyProfile, restoreProfile, hasTargets, validateProfileNumber } from './utils/targets';
 import React, { Suspense, useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { 
   LayoutDashboard, 
@@ -63,11 +64,13 @@ import {
   PRODUCT_TYPES,
   inferProductType,
   normalizeProductSearchText,
-  productCatalog
+  productCatalog,
+  productCatalogVariants
 } from './data/products';
 import {
   loadExtendedProductCatalog,
   loadPackagedProductCatalog,
+  loadGenericProductCatalog,
   OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META,
   USDA_FOOD_DATA_SNAPSHOT_META
 } from './data/products/extendedCatalog';
@@ -104,12 +107,10 @@ import {
   scaleNutritionPer100g
 } from './services/nutrition';
 import {
-  findFoodsByQuery,
   findReliableFoodMatchByName,
-  getFoodSearchText,
-  isAmericanReferenceFood,
   rankFoodSearchResults
 } from './utils/productSearch';
+import { buildBasicCatalog, browseFoodLabel, explicitBrandNames, matchesExplicitBrand, isCatalogBrowseSafe, matchesBrowseQuery } from './utils/catalogBrowse';
 import {
   createAiConfirmationDraft,
   scaleAiConfirmationDraftByWeight,
@@ -194,8 +195,22 @@ import './compact.css';
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
 const MAX_LOCAL_SEARCH_RESULTS = 80;
+const MAX_BASIC_SEARCH_RESULTS = 20;
+const QUICK_FOOD_CATEGORIES = [
+  [ALL_PRODUCT_TYPES, 'Усі', '▦'],
+  ['Молочне', 'Молочне', '🥛'],
+  ['М’ясо та птиця', 'М’ясо', '🍗'],
+  ['Риба та морепродукти', 'Риба', '🐟'],
+  ['Крупи та макарони', 'Крупи', '🍚'],
+  ['Овочі та фрукти', 'Овочі й фрукти', '🥦'],
+  ['Яйця', 'Яйця', '🥚'],
+  ['Хліб і випічка', 'Хліб', '🍞'],
+  ['Напої', 'Напої', '☕'],
+];
+const OTHER_FOOD_CATEGORIES = PRODUCT_TYPES.filter(type => !QUICK_FOOD_CATEGORIES.some(([key]) => key === type));
+const BASIC_PRODUCT_CATALOG = buildBasicCatalog(productCatalog);
+const MAX_SEARCH_SUGGESTIONS = 6;
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
-const AMERICAN_FOODS_TOGGLE = { id: 'american-foods-toggle' };
 const BarcodeScanner = React.lazy(() => import('./components/BarcodeScanner'));
 
 const normalizeSearchText = normalizeProductSearchText;
@@ -386,9 +401,28 @@ export default function App() {
 
   // --- States for Database Search ---
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCatalogVariants, setShowCatalogVariants] = useState(false);
+  const [explicitExternalQuery, setExplicitExternalQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Усі');
   const [selectedProductType, setSelectedProductType] = useState(ALL_PRODUCT_TYPES);
   const [foodSortOption, setFoodSortOption] = useState('rank');
+  const [browseMore, setBrowseMore] = useState(0);
+  const [showOtherCategories, setShowOtherCategories] = useState(false);
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(true);
+  const chooseFoodType = (type) => {
+    setCategoryPickerOpen(type === ALL_PRODUCT_TYPES && !searchQuery.trim());
+    setSelectedProductType(type);
+    setSelectedCategoryFilter('Усі');
+    setBrowseMore(0);
+    setShowCatalogVariants(false);
+  };
+  const chooseFoodScope = (scope) => {
+    setCategoryPickerOpen(false);
+    setSelectedCategoryFilter(scope);
+    setSelectedProductType(ALL_PRODUCT_TYPES);
+    setBrowseMore(0);
+    setShowCatalogVariants(false);
+  };
   const [selectedSearchFood, setSelectedSearchFood] = useState(null);
   const [searchFoodWeight, setSearchFoodWeight] = useState(100);
   const [searchMealCategory, setSearchMealCategory] = useState('Сніданок');
@@ -439,6 +473,15 @@ export default function App() {
     }
   });
   const [weightInput, setWeightInput] = useState(profile.weight || '');
+  const [profileNumberDrafts, setProfileNumberDrafts] = useState({});
+  const [weightConfirmation, setWeightConfirmation] = useState(null);
+  const [weightError, setWeightError] = useState('');
+  const profileNumberErrors = Object.fromEntries(['weight', 'height', 'age'].map(key => {
+    const draft = profileNumberDrafts[key];
+    const saved = profile[key];
+    return [key, draft !== undefined || (saved !== '' && saved != null) ? validateProfileNumber(key, draft ?? saved) : ''];
+  }));
+  const invalidProfileDraft = Object.values(profileNumberErrors).some(Boolean);
 
   useEffect(() => {
     setWeightInput(profile.weight || '');
@@ -467,7 +510,7 @@ export default function App() {
 
   // --- Favorite Meals & Toast Notification States ---
   const [favorites, setFavorites] = useLocalStorageState('nutrisnap_favorites', []);
-  const normalizedFavorites = useMemo(() => normalizeFavoriteFoods(favorites), [favorites]);
+  const normalizedFavorites = useMemo(() => normalizeFavoriteFoods(favorites).map(food => ({ ...food, isSavedFavorite: true })), [favorites]);
 
   const [toast, setToast] = useState(null);
 
@@ -505,28 +548,6 @@ export default function App() {
       <button type="button" onClick={acknowledgeAiPhotoNotice}>
         Зрозуміло
       </button>
-    </div>
-  );
-
-  const renderBarcodeForm = () => (
-    <div className="barcode-manual">
-      <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper">
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          className="barcode-input"
-          aria-label="Цифри штрихкоду"
-          placeholder="Цифри під штрихкодом"
-          value={barcodeInput}
-          onChange={event => setBarcodeInput(event.target.value.replace(/\D/g, ''))}
-          maxLength={15}
-        />
-        <button type="submit" className="btn-primary" disabled={barcodeLoading}>
-          {barcodeLoading ? <RefreshCw className="spin" size={18} /> : 'Знайти'}
-        </button>
-      </form>
-      {barcodeError && <div className="barcode-error" role="alert"><AlertCircle size={14} /> {barcodeError}</div>}
     </div>
   );
 
@@ -766,7 +787,12 @@ export default function App() {
     setBarcodeMealCategory(category);
     setSelectedSearchFood(null);
     setSearchQuery('');
+    setShowCatalogVariants(false);
     setSelectedCategoryFilter('Усі');
+    setSelectedProductType(ALL_PRODUCT_TYPES);
+    setBrowseMore(0);
+    setShowOtherCategories(false);
+    setCategoryPickerOpen(true);
     setScannerMode('search');
     setPreviousTab(activeTab === 'scanner' ? 'dashboard' : activeTab);
     setActiveTab('scanner');
@@ -978,61 +1004,24 @@ export default function App() {
   };
 
   const selectSearchFood = (food) => {
+    if (!isCatalogBrowseSafe(food)) {
+      openCustomFoodForm({ name: food.name, weight: '100', notice: 'КБЖВ потребують звірки. Внеси значення з етикетки.' });
+      return;
+    }
     const selectedFood = food.displayName
       ? { ...food, sourceName: food.sourceName || food.name, name: food.displayName }
       : food;
     setSelectedSearchFood(selectedFood);
-    setSearchFoodWeight(getPreferredFoodWeight(selectedFood, selectedFood?.weight));
+    setSearchFoodWeight(getPreferredFoodWeight(selectedFood, selectedFood?.commonServingGrams || selectedFood?.weight));
   };
 
+  // Photo lookup may need both sources, but it does not force them into the browse index.
   const ensureExtendedProductCatalog = async () => {
-    if (extendedProductCatalogRef.current.length > 0) {
-      return extendedProductCatalogRef.current;
-    }
-
-    setExtendedCatalogStatus('loading');
-    try {
-      const catalogBuild = await loadExtendedProductCatalog();
-      extendedProductCatalogRef.current = catalogBuild.products;
-      setExtendedProductCatalog(catalogBuild.products);
-      setExtendedCatalogStatus('ready');
-      return catalogBuild.products;
-    } catch (error) {
-      setExtendedCatalogStatus('error');
-      throw error;
-    }
+    if (extendedProductCatalogRef.current.some(f => f.source === 'openfoodfacts') && extendedProductCatalogRef.current.some(f => f.source?.startsWith('usda-'))) return extendedProductCatalogRef.current;
+    const catalogBuild = await loadExtendedProductCatalog();
+    extendedProductCatalogRef.current = catalogBuild.products;
+    return catalogBuild.products;
   };
-
-  // Великий каталог не затримує запуск застосунку й підвантажується після початку пошуку.
-  useEffect(() => {
-    if (activeTab !== 'scanner' || scannerMode !== 'search' || searchQuery.trim().length < 2) return;
-    if (extendedProductCatalogRef.current.length > 0) {
-      setExtendedProductCatalog(extendedProductCatalogRef.current);
-      setExtendedCatalogStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setExtendedCatalogStatus('loading');
-    const loadTimer = setTimeout(() => {
-      loadExtendedProductCatalog()
-        .then(catalogBuild => {
-          extendedProductCatalogRef.current = catalogBuild.products;
-          if (cancelled) return;
-          setExtendedProductCatalog(catalogBuild.products);
-          setExtendedCatalogStatus('ready');
-        })
-        .catch(error => {
-          console.error('Не вдалося завантажити розширений каталог:', error);
-          if (!cancelled) setExtendedCatalogStatus('error');
-        });
-    }, 750);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(loadTimer);
-    };
-  }, [activeTab, scannerMode, searchQuery]);
 
   // Захист від фантомних натискань (ghost click protection) при відкритті сканера або зміні режимів
   useEffect(() => {
@@ -1075,6 +1064,10 @@ export default function App() {
     const cleanQuery = searchQuery.trim();
     externalSearchRequestIdRef.current += 1;
     setExternalSearchMessage('');
+    setExternalSearchFoods([]);
+    setAiSearchFoods([]);
+    aiSearchRequestIdRef.current += 1;
+    aiSearchInFlightKeyRef.current = '';
 
     if (activeTab !== 'scanner' || scannerMode !== 'search' || cleanQuery.length < 3) {
       aiSearchRequestIdRef.current += 1;
@@ -1361,27 +1354,26 @@ export default function App() {
       const providerStartedAt = getAiPerformanceNow();
       const result = await analyzeFoodWithCurrentProvider(imageDataBase64);
       logAiPerformance('provider + validation', providerStartedAt, { provider: scanMode });
-      let extendedFoods = extendedProductCatalogRef.current;
-      if (extendedFoods.length === 0) {
+      const personalCandidates = [
+        ...Object.values(customBarcodes).map(food => ({ ...food, isCustomBarcode: true })),
+        ...normalizedCustomFoods.map(food => ({ ...food, isCustom: true })),
+        ...learnedProducts.map(food => ({ ...food, isLearned: true }))
+      ];
+      const localCandidates = [...personalCandidates, ...BASIC_PRODUCT_CATALOG, ...productCatalog].filter(isCatalogBrowseSafe);
+      let localNutritionMatch = findReliableFoodMatchByName(result.name, localCandidates);
+      if (!localNutritionMatch) {
         try {
-          // A cold optional catalogue must not block an already analysed photo.
           let timer;
+          let extendedFoods;
           try {
             extendedFoods = await Promise.race([ensureExtendedProductCatalog(),
               new Promise(resolve => { timer = setTimeout(() => resolve([]), 1400); })]);
           } finally { clearTimeout(timer); }
+          localNutritionMatch = findReliableFoodMatchByName(result.name, [...localCandidates, ...extendedFoods.filter(isCatalogBrowseSafe)]);
         } catch (error) {
           console.warn('Розширений каталог недоступний для локального зіставлення:', error);
         }
       }
-      const localNutritionMatch = findReliableFoodMatchByName(result.name, [
-        ...Object.values(customBarcodes).map(food => ({ ...food, isCustomBarcode: true })),
-        ...normalizedCustomFoods.map(food => ({ ...food, isCustom: true })),
-        ...learnedProducts.map(food => ({ ...food, isLearned: true })),
-        ...productCatalog,
-        ...extendedFoods,
-        ...mockFoods
-      ]);
 
       const localMatchPer100g = localNutritionMatch ? normalizeFoodItem(localNutritionMatch).per100g : null;
       const scanData = localNutritionMatch && localMatchPer100g ? {
@@ -1405,7 +1397,10 @@ export default function App() {
         const fallbackSearchName = String(result?.name || scanData?.name || '').trim();
         if (fallbackSearchName) {
           setSearchQuery(fallbackSearchName);
+          setShowCatalogVariants(false);
           setSelectedCategoryFilter('Усі');
+          setSelectedProductType(ALL_PRODUCT_TYPES);
+          setBrowseMore(0);
           setScannerMode('search');
           setCameraRequested(false);
           stopCamera();
@@ -1870,7 +1865,9 @@ export default function App() {
 
   const handleBarcodeScannerFallback = () => {
     setIsBarcodeLiveScannerOpen(false);
-    setCameraRequested(true);
+    stopCamera();
+    setCameraRequested(false);
+    setScannerMode('barcode');
     setCameraError(null);
   };
 
@@ -2209,6 +2206,22 @@ export default function App() {
     }
   };
 
+  const renderManualBarcodeForm = () => (
+    <div className="manual-barcode-entry">
+      <label htmlFor="manual-barcode-input">Цифри під штрихкодом</label>
+      <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper">
+        <input id="manual-barcode-input" type="tel" inputMode="numeric" autoComplete="off"
+          className="barcode-input" placeholder="Наприклад, 4820000000000"
+          value={barcodeInput} onChange={event => setBarcodeInput(event.target.value.replace(/\D/g, ''))}
+          maxLength={15} aria-invalid={!!barcodeError} aria-describedby={barcodeError ? 'manual-barcode-error' : undefined} />
+        <button type="submit" className="btn-primary" disabled={barcodeLoading}>
+          {barcodeLoading ? <RefreshCw className="spin" size={18} /> : 'Знайти'}
+        </button>
+      </form>
+      {barcodeError && <p id="manual-barcode-error" className="field-error" role="alert">{barcodeError}</p>}
+    </div>
+  );
+
   // Обробник ручної зміни білків, жирів та вуглеводів для штрих-коду
   const handleBarcodeMacroChange = (macro, value) => {
     let p = barcodeScannedProtein;
@@ -2441,6 +2454,7 @@ export default function App() {
     }
     setSelectedSearchFood(null);
     setSearchQuery('');
+    setShowCatalogVariants(false);
     setSearchMealCategory(category);
     setPreselectedCategory(stayOpen ? category : null);
     showToast('«' + food.name + '» додано · ' + category, 'success', {
@@ -2455,6 +2469,7 @@ export default function App() {
     if (cleanQuery.length < 3 || isSearchingExternal) return;
 
     const cacheKey = normalizeSearchText(cleanQuery);
+    setExplicitExternalQuery(cacheKey);
     const cachedExternal = externalSearchCacheRef.current.get(cacheKey);
     if (cachedExternal && Date.now() - cachedExternal.cachedAt < SEARCH_CACHE_TTL_MS) {
       setExternalSearchFoods(cachedExternal.results);
@@ -2567,8 +2582,8 @@ export default function App() {
     }
   };
 
-  // Об'єднана база продуктів: learned + вбудовані + користувацькі без штрих-коду + користувацькі зі штрих-кодом
-  const combinedFoods = useMemo(() => deduplicateFoods([
+  // Personal history is not changed by the catalogue projection.
+  const personalFoods = useMemo(() => deduplicateFoods([
     ...learnedProducts.map(f => ({
       ...f,
       isLearned: true,
@@ -2591,35 +2606,63 @@ export default function App() {
       brand: f.brand || "Штрих-код",
       icon: "🏷️"
     })),
-    ...productCatalog,
-    ...extendedProductCatalog,
-    ...mockFoods
-  ]), [learnedProducts, normalizedCustomFoods, customBarcodes, extendedProductCatalog]);
-
+  ]), [learnedProducts, normalizedCustomFoods, customBarcodes]);
+  const combinedFoods = useMemo(() => deduplicateFoods([
+    ...personalFoods, ...productCatalogVariants.filter(isCatalogBrowseSafe),
+    ...extendedProductCatalog.filter(isCatalogBrowseSafe).map(browseFoodLabel),
+    ...mockFoods.filter(isCatalogBrowseSafe).map(food => ({ ...food, warning: 'Демонстраційне значення, перевір етикетку.', sourceLabel: 'Демо · оцінка', dataQuality: 'estimate' }))
+  ]), [personalFoods, extendedProductCatalog]);
+  const basicFoods = useMemo(() => deduplicateFoods([...personalFoods, ...BASIC_PRODUCT_CATALOG]), [personalFoods]);
   const recentFoods = useMemo(() => getRecentFoods(normalizedMeals, selectedDate), [normalizedMeals, selectedDate]);
-  const searchLibrary = useMemo(() => {
-    if (selectedCategoryFilter === 'Недавні') return recentFoods;
-    if (selectedCategoryFilter === 'Обрані') return normalizedFavorites;
-    return combinedFoods;
-  }, [combinedFoods, recentFoods, normalizedFavorites, selectedCategoryFilter]);
-
-  const indexedCombinedFoods = useMemo(() => (
-    searchLibrary.map((food, index) => {
-      const typedFood = { ...food, productType: inferProductType(food) };
-      const indexedFood = {
-        ...typedFood,
-        catalogOrder: index
-      };
-      indexedFood.searchIndexText = getFoodSearchText(indexedFood);
-      return indexedFood;
-    })
-  ), [searchLibrary]);
-
-  // Запит, для якого відкрито американські продукти. Новий запит знову починається з українських.
-  const [americanFoodsQuery, setAmericanFoodsQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const normalizedSearchQuery = useMemo(() => normalizeSearchText(deferredSearchQuery), [deferredSearchQuery]);
   const searchTokens = useMemo(() => normalizedSearchQuery.split(/\s+/).filter(Boolean), [normalizedSearchQuery]);
+  const scopedPrivateSearch = ['Недавні','Обрані','Моя база','Часті'].includes(selectedCategoryFilter);
+  const brandNames = useMemo(() => explicitBrandNames(deferredSearchQuery, [...productCatalogVariants, ...mockFoods]), [deferredSearchQuery]);
+  const brandSearch = brandNames.length > 0;
+  // Explicit cultivar/product names should select the exact local record, not the generic alias.
+  const specificVariantSearch = normalizedSearchQuery.includes(' ') && !normalizedSearchQuery.endsWith(' 1 шт') && !basicFoods.some(food=>normalizeSearchText(food.name) === normalizedSearchQuery) && productCatalogVariants.some(food=>normalizeSearchText(food.name) === normalizedSearchQuery);
+  const hasBasicMatch = useMemo(() => deferredSearchQuery.trim().length < 2 || basicFoods.some(food => matchesBrowseQuery(food, deferredSearchQuery) && (selectedProductType === ALL_PRODUCT_TYPES || food.productType === selectedProductType)), [basicFoods, deferredSearchQuery, selectedProductType]);
+  const expandedBrowse = !scopedPrivateSearch && (showCatalogVariants || brandSearch || specificVariantSearch || selectedCategoryFilter === 'Супермаркети' || !hasBasicMatch);
+  const hasPackaged = extendedProductCatalog.some(food => food.source === 'openfoodfacts');
+  const hasGeneric = extendedProductCatalog.some(food => food.source?.startsWith('usda-'));
+  const expandedScopeFoods = useMemo(() => expandedBrowse ? combinedFoods.filter(food => !(brandSearch || selectedCategoryFilter === 'Супермаркети') || !food.source?.startsWith('usda-')) : [], [combinedFoods, expandedBrowse, brandSearch, selectedCategoryFilter]);
+  const hasExpandedLocalMatch = useMemo(() => expandedBrowse && expandedScopeFoods.some(food => matchesBrowseQuery(food, deferredSearchQuery) && (selectedProductType === ALL_PRODUCT_TYPES || food.productType === selectedProductType)), [expandedBrowse, expandedScopeFoods, deferredSearchQuery, selectedProductType]);
+  const wantPackaged = expandedBrowse && deferredSearchQuery.trim().length >= 2 && (showCatalogVariants || brandSearch || selectedCategoryFilter === 'Супермаркети' || !hasExpandedLocalMatch);
+  const wantGeneric = expandedBrowse && deferredSearchQuery.trim().length >= 2 && selectedCategoryFilter !== 'Супермаркети' && !brandSearch && (showCatalogVariants || (hasPackaged && !hasExpandedLocalMatch));
+  useEffect(() => {
+    if (activeTab !== 'scanner' || scannerMode !== 'search') return;
+    const jobs = [];
+    if (wantPackaged && !hasPackaged) jobs.push(loadPackagedProductCatalog);
+    if (wantGeneric && !hasGeneric) jobs.push(loadGenericProductCatalog);
+    if (!jobs.length) { setExtendedCatalogStatus('idle'); return; }
+    let cancelled = false;
+    setExtendedCatalogStatus('loading');
+    const timer = setTimeout(() => {
+      Promise.all(jobs.map(load => load())).then(results => {
+        if (cancelled) return;
+        const rows = results.flatMap(result => result.products);
+        extendedProductCatalogRef.current = deduplicateFoods([...extendedProductCatalogRef.current, ...rows]);
+        setExtendedProductCatalog(current => deduplicateFoods([...current, ...rows]));
+        setExtendedCatalogStatus('ready');
+      }).catch(error => {
+        console.warn('Розширений каталог недоступний:', error);
+        if (!cancelled) setExtendedCatalogStatus('error');
+      });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [activeTab, scannerMode, wantPackaged, wantGeneric, hasPackaged, hasGeneric]);
+  const searchLibrary = useMemo(() => {
+    if (selectedCategoryFilter === 'Недавні') return recentFoods;
+    if (selectedCategoryFilter === 'Обрані') return normalizedFavorites;
+    if (selectedCategoryFilter === 'Моя база') return personalFoods;
+    if (selectedCategoryFilter === 'Часті') return deduplicateFoods([...recentFoods, ...combinedFoods]);
+    return expandedBrowse ? expandedScopeFoods : basicFoods;
+  }, [combinedFoods, basicFoods, personalFoods, recentFoods, normalizedFavorites, selectedCategoryFilter, expandedBrowse, expandedScopeFoods]);
+  const indexedCombinedFoods = useMemo(() => searchLibrary.map((food,index) => ({
+    ...food, productType: inferProductType(food), catalogOrder: index
+  })), [searchLibrary]);
+
   const favoriteNameSet = useMemo(() => new Set(normalizedFavorites.map(fav => normalizeSearchText(fav.name))), [normalizedFavorites]);
   const mealUsageStats = useMemo(
     () => getUsageStats(normalizedMeals, { normalizeKey: normalizeSearchText }),
@@ -2639,6 +2682,7 @@ export default function App() {
     if (food.isCustom || food.isCustomBarcode || food.isLearned || food.source === 'manual' || food.dataQuality === 'manual') score += 100000;
     if (favoriteNameSet.has(normalizedName)) score += 600;
     if (usage > 0) score += Math.min(usage, 30) * 450;
+    if (food.isBrowseCanonical) score += 12000;
     if (food.source === 'ua-core') score += 120;
     if (food.source === 'ua-seed') score += 60;
     score += Number(food.searchPriority) || 0;
@@ -2646,37 +2690,41 @@ export default function App() {
     return score;
   }, [favoriteNameSet, getFoodUsageCount]);
 
-  const { localFoods, americanFoods } = useMemo(() => {
-    if (['Недавні', 'Обрані'].includes(selectedCategoryFilter)) {
-      return { localFoods: indexedCombinedFoods, americanFoods: [] };
+  const queryMatchedSearchFoods = useMemo(() => {
+    if (normalizedSearchQuery.length === 1) return [];
+    if (searchTokens.length === 0) return indexedCombinedFoods;
+
+    return indexedCombinedFoods.filter(food => (
+      matchesBrowseQuery(food, deferredSearchQuery) && (!brandSearch || scopedPrivateSearch || matchesExplicitBrand(food, brandNames))
+    ));
+  }, [indexedCombinedFoods, normalizedSearchQuery, searchTokens, deferredSearchQuery, brandSearch, brandNames, scopedPrivateSearch]);
+
+  const rankedSearchFoods = useMemo(() => {
+    if (
+      searchTokens.length === 0
+      || selectedCategoryFilter === 'Недавні'
+      || foodSortOption !== 'rank'
+    ) {
+      return queryMatchedSearchFoods;
     }
-    return {
-      localFoods: indexedCombinedFoods.filter(food => !isAmericanReferenceFood(food)),
-      americanFoods: indexedCombinedFoods.filter(isAmericanReferenceFood)
-    };
-  }, [indexedCombinedFoods, selectedCategoryFilter]);
 
-  const localMatch = useMemo(() => (
-    normalizedSearchQuery.length === 1
-      ? { foods: [], query: normalizedSearchQuery }
-      : findFoodsByQuery(localFoods, normalizedSearchQuery)
-  ), [localFoods, normalizedSearchQuery]);
+    return rankFoodSearchResults(
+      queryMatchedSearchFoods,
+      normalizedSearchQuery,
+      getFoodBaseSearchRank,
+      true
+    );
+  }, [
+    foodSortOption,
+    getFoodBaseSearchRank,
+    normalizedSearchQuery,
+    queryMatchedSearchFoods,
+    searchTokens.length,
+    selectedCategoryFilter
+  ]);
 
-  const americanMatch = useMemo(() => (
-    normalizedSearchQuery.length < 2
-      ? { foods: [], query: normalizedSearchQuery }
-      : findFoodsByQuery(americanFoods, localMatch.query, { fixTypos: false })
-  ), [americanFoods, localMatch.query, normalizedSearchQuery]);
-
-  const rankSearchFoods = useCallback(({ foods, query }) => {
-    if (!query || selectedCategoryFilter === 'Недавні' || foodSortOption !== 'rank') return foods;
-    return rankFoodSearchResults(foods, query, getFoodBaseSearchRank, true);
-  }, [foodSortOption, getFoodBaseSearchRank, selectedCategoryFilter]);
-
-  const rankedSearchFoods = useMemo(() => rankSearchFoods(localMatch), [localMatch, rankSearchFoods]);
-
-  const filterSearchFoods = useCallback(foods => {
-    const filteredFoods = foods.filter(food => {
+  const filteredSearchFoods = useMemo(() => {
+    const filteredFoods = rankedSearchFoods.filter(food => {
       if (selectedProductType !== ALL_PRODUCT_TYPES && food.productType !== selectedProductType) return false;
 
       if (['Усі', 'Недавні', 'Обрані'].includes(selectedCategoryFilter)) return true;
@@ -2718,9 +2766,6 @@ export default function App() {
       if (selectedCategoryFilter === 'Обід') return food.category === 'Обід';
       if (selectedCategoryFilter === 'Вечеря') return food.category === 'Вечеря';
       if (selectedCategoryFilter === 'Перекуси') return food.category === 'Перекус' || food.category === 'Перший перекус' || food.category === 'Другий перекус';
-      if (selectedCategoryFilter === 'Обрані') {
-        return favoriteNameSet.has(normalizeSearchText(food.name));
-      }
       return true;
     });
 
@@ -2740,29 +2785,28 @@ export default function App() {
 
     return filteredFoods;
   }, [
-    favoriteNameSet,
     foodSortOption,
     getFoodUsageCount,
+    rankedSearchFoods,
     selectedCategoryFilter,
     selectedProductType
   ]);
 
-  const filteredSearchFoods = useMemo(
-    () => filterSearchFoods(rankedSearchFoods).slice(0, MAX_LOCAL_SEARCH_RESULTS),
-    [filterSearchFoods, rankedSearchFoods]
-  );
-  const americanFoodsOpen = Boolean(normalizedSearchQuery) && americanFoodsQuery === normalizedSearchQuery;
-  const americanFoodsCount = useMemo(
-    () => filterSearchFoods(americanMatch.foods).length,
-    [americanMatch, filterSearchFoods]
-  );
-  const visibleAmericanFoods = useMemo(() => (
-    americanFoodsOpen
-      ? filterSearchFoods(rankSearchFoods(americanMatch)).slice(0, MAX_LOCAL_SEARCH_RESULTS)
-      : []
-  ), [americanFoodsOpen, americanMatch, filterSearchFoods, rankSearchFoods]);
+  const isBrowseHome = !normalizedSearchQuery && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі' && foodSortOption === 'rank';
+  const visibleSearchFoods = useMemo(() => {
+    if (isBrowseHome) {
+      const firstByType = new Map();
+      for (const food of filteredSearchFoods) {
+        if (!firstByType.has(food.productType)) firstByType.set(food.productType, food);
+      }
+      const first = QUICK_FOOD_CATEGORIES.slice(1).map(([key]) => firstByType.get(key)).filter(Boolean);
+      const firstIds = new Set(first.map(food => food.id));
+      return browseMore ? [...first, ...filteredSearchFoods.filter(food => !firstIds.has(food.id))].slice(0, first.length + browseMore * MAX_BASIC_SEARCH_RESULTS) : first;
+    }
+    return filteredSearchFoods.slice(0, (expandedBrowse || scopedPrivateSearch ? MAX_LOCAL_SEARCH_RESULTS : MAX_BASIC_SEARCH_RESULTS) + browseMore * MAX_BASIC_SEARCH_RESULTS);
+  }, [filteredSearchFoods, isBrowseHome, browseMore, expandedBrowse, scopedPrivateSearch]);
 
-  const filteredExternalSearchFoods = useMemo(() => externalSearchFoods.map(food => ({
+  const filteredExternalSearchFoods = useMemo(() => (expandedBrowse || (explicitExternalQuery && explicitExternalQuery === normalizedSearchQuery) ? externalSearchFoods : []).filter(isCatalogBrowseSafe).map(food => ({
     ...food,
     productType: inferProductType(food)
   })).filter(food => {
@@ -2770,7 +2814,7 @@ export default function App() {
     if (selectedCategoryFilter === 'Усі') return true;
     if (selectedCategoryFilter === 'Супермаркети') return true;
     return false;
-  }), [externalSearchFoods, selectedCategoryFilter, selectedProductType]);
+  }), [externalSearchFoods, selectedCategoryFilter, selectedProductType, expandedBrowse, explicitExternalQuery, normalizedSearchQuery]);
 
   const filteredAiSearchFoods = useMemo(() => aiSearchFoods.map(food => ({
     ...food,
@@ -2788,10 +2832,8 @@ export default function App() {
       acc[source] = (acc[source] || 0) + 1;
       return acc;
     }, {});
-    if (extendedProductCatalog.length === 0) {
-      sourceCounts['Open Food Facts · Україна'] = OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META.count;
-      sourceCounts['USDA FoodData Central'] = USDA_FOOD_DATA_SNAPSHOT_META.count;
-    }
+    if (!extendedProductCatalog.some(food => food.source === 'openfoodfacts')) sourceCounts['Open Food Facts · Україна'] = OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META.count;
+    if (!extendedProductCatalog.some(food => food.source?.startsWith('usda-'))) sourceCounts['USDA FoodData Central'] = USDA_FOOD_DATA_SNAPSHOT_META.count;
 
     const verifiedCustomFoods = customFoods.filter(hasCompleteNutritionValues).length;
     const verifiedBarcodes = Object.values(customBarcodes).filter(hasCompleteNutritionValues).length;
@@ -3021,8 +3063,8 @@ export default function App() {
       }
 
       const automaticTargets = automatic(updated);
-      if (!automaticTargets) return updated.targetsMode === 'manual' ? updated : {
-        ...updated, targetCalories: '', targetProtein: '', targetFat: '', targetCarbs: '', targetWater: ''
+      if (!automaticTargets) return updated.targetsMode === 'manual' ? { ...updated, bmr: '', tdee: '' } : {
+        ...updated, bmr: '', tdee: '', targetFiber: '', targetCalories: '', targetProtein: '', targetFat: '', targetCarbs: '', targetWater: ''
       };
       if (updated.targetsMode === 'manual') {
         return {
@@ -3034,6 +3076,19 @@ export default function App() {
       }
       return { ...updated, ...automaticTargets };
     });
+  };
+
+  const handleProfileNumberChange = (key, draft) => {
+    if (validateProfileNumber(key, draft)) {
+      setProfileNumberDrafts(current => ({ ...current, [key]: draft }));
+      return;
+    }
+    setProfileNumberDrafts(current => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    handleProfileChange(key, draft);
   };
 
   const manualMacroCheck = calculateCarbsFromRemainder({
@@ -3050,7 +3105,7 @@ export default function App() {
   };
 
   const handleUseAutomaticTargets = () => {
-    const targets = automatic(profile);
+    const targets = invalidProfileDraft ? null : automatic(profile);
     if (!targets) return showToast('Немає розрахунку для цих даних. Перевір вік, вагу, зріст, активність і ціль.', 'error');
     const next = { ...profile, ...targets };
     if (!safeSetItem('nutrisnap_profile', JSON.stringify(next))) return;
@@ -3058,26 +3113,36 @@ export default function App() {
     showToast("Цілі перераховано за даними профілю", "success");
   };
 
-  const handleRecordWeight = () => {
-    const weightNum = parseFloat(weightInput);
-    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 500) {
-      showToast("Введи коректне значення ваги", "error");
-      return;
-    }
+  const commitRecordedWeight = (weightNum, recalc) => {
     const today = getTodayString();
     const updated = { ...profile, weight: weightNum };
     const targets = automatic(updated);
-    const recalc = targets && window.confirm(`Перерахувати цілі для ${weightNum} кг? Нова ціль — ${targets.targetCalories} ккал. Якщо відмовишся, залишимо попередні цілі.`);
-    const next = recalc ? { ...updated, ...targets } :
+    const next = recalc && targets ? { ...updated, ...targets } :
       { ...updated, targetsMode: hasTargets(profile) ? 'manual' : profile.targetsMode };
     let log;
     try {
-      log = { ...JSON.parse(localStorage.getItem('nutrisnap_weight_log')||'{}'), [today]:weightNum };
+      log = { ...JSON.parse(localStorage.getItem('nutrisnap_weight_log')||'{}'), [today]: weightNum };
     } catch { return showToast('Не вдалося прочитати журнал ваги.', 'error'); }
     if (!safeSetItemsAtomic([['nutrisnap_weight_log', JSON.stringify(log)], ['nutrisnap_profile', JSON.stringify(next)]])) return;
     syncWeightLog(log);
     setProfile(next);
+    setProfileNumberDrafts(current => {
+      const updatedDrafts = { ...current };
+      delete updatedDrafts.weight;
+      return updatedDrafts;
+    });
+    setWeightConfirmation(null);
     showToast(`Вагу ${weightNum} кг успішно записано на сьогодні!`, "success");
+  };
+
+  const handleRecordWeight = () => {
+    const error = validateProfileNumber('weight', weightInput);
+    setWeightError(error);
+    if (error) return;
+    const weightNum = Number(weightInput);
+    const targets = invalidProfileDraft ? null : automatic({ ...profile, weight: weightNum });
+    if (targets) setWeightConfirmation({ weight: weightNum, calories: targets.targetCalories });
+    else commitRecordedWeight(weightNum, false);
   };
 
   // Експорт та імпорт даних користувача (Бекапи)
@@ -3182,6 +3247,8 @@ export default function App() {
         }
         if (restoredProfile !== undefined) {
           setProfile(restoredProfile);
+          setProfileNumberDrafts({});
+          setWeightError('');
         }
         if (restoreData.customFoods !== undefined) {
           setCustomFoods(restoreData.customFoods);
@@ -3444,13 +3511,13 @@ export default function App() {
             </button>
           )}
           <div className="brand-identity">
-            <span className="brand-logo">NutriSnap</span>
+            <h1 className="brand-logo">NutriSnap</h1>
           </div>
         </div>
         <button 
           className="theme-toggle" 
           onClick={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
-          title="Змінити тему"
+          title="Змінити тему" aria-label="Змінити тему"
         >
           {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
         </button>
@@ -3563,7 +3630,7 @@ export default function App() {
                 <button 
                   className="btn-water-add" 
                   onClick={() => handleWaterAdd(-250)} 
-                  title="Зменшити на 250мл"
+                  title="Зменшити на 250мл" disabled={currentWater <= 0}
                   style={{
                     opacity: currentWater > 0 ? 1 : 0.5,
                     pointerEvents: currentWater > 0 ? 'auto' : 'none',
@@ -3835,9 +3902,9 @@ export default function App() {
         )}
 
         {activeTab === 'scanner' && (
-          <div className={`camera-view-container ${scannerMode === 'search' ? '' : 'dark-stage'}`} style={{ background: scannerMode === 'search' ? 'var(--page)' : '#0e1513' }}>
+          <div className={`camera-view-container ${scannerMode !== 'search' ? 'camera-dark-surface' : ''} ${scannerMode !== 'search' && !cameraActive ? 'camera-inactive' : ''}`} style={{ background: scannerMode === 'search' ? 'var(--page)' : '#0e1513' }}>
             {/* Top Bar on camera view */}
-            <div className="app-header" style={{ position: scannerMode === 'search' ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
+            <div className="app-header" style={{ position: scannerMode === 'search' || !cameraActive ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
               <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                 <button 
                   onClick={() => {
@@ -3947,6 +4014,7 @@ export default function App() {
                             setIsBarcodeLiveScannerOpen(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{
                           cursor: allowCameraTrigger ? 'pointer' : 'default',
                           width: '100%',
@@ -3977,6 +4045,7 @@ export default function App() {
                             setCameraRequested(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{ 
                           cursor: allowCameraTrigger ? 'pointer' : 'default', 
                           width: '100%', 
@@ -4019,19 +4088,14 @@ export default function App() {
                         <Plus size={18} />
                         <span>Внести КБЖВ вручну</span>
                       </button>
-                      <button
-                        className="btn-secondary"
-                        onClick={() => setActiveTab('settings')}
-                        disabled={!allowCameraTrigger}
-                        style={{ width: '100%', maxWidth: '260px', marginTop: '10px', justifyContent: 'center' }}
-                      >
-                        <Brain size={18} />
-                        <span>Налаштувати ШІ</span>
+                      <button type="button" className="btn-secondary" onClick={() => { stopCamera(); setActiveTab('settings'); }} disabled={!allowCameraTrigger} style={{ width: '100%', maxWidth: '260px', marginTop: '10px', justifyContent: 'center' }}>
+                        <Brain size={18} /> Налаштування ШІ
                       </button>
-                      <input 
+                      <input
                         ref={cameraFileInputRef}
-                        type="file" 
-                        accept="image/*" 
+                        type="file"
+                        accept="image/*"
+                        aria-label="Завантажити фото з галереї"
                         style={{ display: 'none' }} 
                         onChange={handleFileUpload} 
                       />
@@ -4281,6 +4345,7 @@ export default function App() {
                             setCameraRequested(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{ 
                           cursor: allowCameraTrigger ? 'pointer' : 'default', 
                           width: '100%', 
@@ -4316,11 +4381,12 @@ export default function App() {
                         <Upload size={18} />
                         <span>Завантажити фото</span>
                       </button>
-                      {renderBarcodeForm()}
-                      <input 
+                      {!barcodeResult && !barcodeNotFound && !barcodeLoading && !isBarcodeScanning && renderManualBarcodeForm()}
+                      <input
                         ref={barcodeFileInputRef}
-                        type="file" 
-                        accept="image/*" 
+                        type="file"
+                        accept="image/*"
+                        aria-label="Завантажити фото штрих-коду"
                         style={{ display: 'none' }} 
                         onChange={handleBarcodeFileUpload} 
                       />
@@ -4635,13 +4701,13 @@ export default function App() {
 
             {scannerMode === 'search' && (
               <div className="search-db-container" ref={searchContainerRef}>
-                {extendedCatalogStatus === 'loading' && (
-                  <div role="status" className="search-status" style={{ marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
+                {expandedBrowse && extendedCatalogStatus === 'loading' && (
+                  <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
                     Завантажуємо розширену локальну базу продуктів...
                   </div>
                 )}
-                {extendedCatalogStatus === 'error' && (
-                  <div role="status" className="search-status" style={{ marginBottom: '12px', fontSize: '12px', color: '#f59e0b' }}>
+                {expandedBrowse && extendedCatalogStatus === 'error' && (
+                  <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: '#f59e0b' }}>
                     Розширена база тимчасово недоступна. Основний каталог і пошук у мережі працюють.
                   </div>
                 )}
@@ -4669,7 +4735,12 @@ export default function App() {
                     enterKeyHint="search"
                     value={searchQuery}
                     onChange={event => {
-                      setSearchQuery(event.target.value);
+                      const value = event.target.value;
+                      setSearchQuery(value);
+                      setCategoryPickerOpen(!value.trim() && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі');
+                      setBrowseMore(0);
+                      setShowCatalogVariants(false);
+                      setExplicitExternalQuery('');
                       if (searchContainerRef.current) searchContainerRef.current.scrollTop = 0;
                     }}
                     onFocus={() => setSearchOpen(true)}
@@ -4694,9 +4765,32 @@ export default function App() {
                   )}
                 </div>
 
+                <section className="catalog-navigation" aria-label="Категорії продуктів">
+                  {!categoryPickerOpen ? <div className="catalog-category-summary">
+                    <strong>{selectedProductType !== ALL_PRODUCT_TYPES ? selectedProductType : selectedCategoryFilter !== 'Усі' ? selectedCategoryFilter : 'Усі категорії'}</strong>
+                    <button type="button" className="catalog-more-categories" aria-expanded={false} onClick={() => setCategoryPickerOpen(true)}>Змінити</button>
+                    {(selectedProductType !== ALL_PRODUCT_TYPES || selectedCategoryFilter !== 'Усі') && <button type="button" className="catalog-more-categories" onClick={() => chooseFoodType(ALL_PRODUCT_TYPES)}>Усі</button>}
+                  </div> : <>
+                  <div className="catalog-navigation-heading"><h3>Категорії продуктів</h3><button type="button" className="catalog-more-categories" aria-expanded={showOtherCategories} onClick={() => setShowOtherCategories(value => !value)}>{showOtherCategories ? 'Згорнути' : 'Ще категорії'}</button></div>
+                  <div className="catalog-category-grid">
+                    {QUICK_FOOD_CATEGORIES.map(([key, label, icon]) => (
+                      <button type="button" key={key} className="catalog-category" aria-pressed={selectedCategoryFilter === 'Усі' && selectedProductType === key} aria-label={key} onClick={() => chooseFoodType(key)}>
+                        <span aria-hidden="true" className="catalog-category-icon">{icon}</span><span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {showOtherCategories && <div id="other-food-categories" className="catalog-category-grid catalog-category-other">
+                    {OTHER_FOOD_CATEGORIES.map(key => <button type="button" key={key} className="catalog-category" aria-pressed={selectedCategoryFilter === 'Усі' && selectedProductType === key} onClick={() => chooseFoodType(key)}>{key}</button>)}
+                  </div>}
+                  </>}
+                  <div className="catalog-personal-grid" aria-label="Мої продукти">
+                    {['Недавні', 'Обрані', 'Моя база', 'Часті'].map(filter => <button type="button" key={filter} className="filter-chip" aria-pressed={selectedCategoryFilter === filter} onClick={() => chooseFoodScope(filter)}>{filter}</button>)}
+                  </div>
+                </section>
+
                 <div className="ns-recipes">
                   <button
-                    className="btn-primary"
+                    className="btn-secondary"
                     style={{ flex: 1, padding: '10px 14px', borderRadius: '12px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                     onClick={() => {
                       setCustomFoodName('');
@@ -4714,9 +4808,9 @@ export default function App() {
                   </button>
                   <Recipe foods={combinedFoods} save={setCustomFoods} select={food=>{selectSearchFood(food);setSearchFoodWeight(food.defaultPortionGrams)}}/>
                 </div>
-                {!searchQuery.trim() && selectedCategoryFilter === 'Усі' && recentFoods.length > 0 && (
+                {!searchQuery.trim() && selectedProductType === ALL_PRODUCT_TYPES && selectedCategoryFilter === 'Усі' && recentFoods.length > 0 && (
                   <section className="recent-foods" aria-label="Нещодавні продукти">
-                    <div className="recent-foods-heading"><h3>Нещодавно додавали</h3><button type="button" onClick={() => setSelectedCategoryFilter('Недавні')}>Усі недавні</button></div>
+                    <div className="recent-foods-heading"><h3>Нещодавно додавали</h3><button type="button" onClick={() => chooseFoodScope('Недавні')}>Усі недавні</button></div>
                     {recentFoods.slice(0, 3).map(food => (
                       <button type="button" className="recent-food-row" key={food.id} onClick={() => selectSearchFood(food)}>
                         <span className="recent-food-icon" aria-hidden="true">{food.icon || '🍽️'}</span>
@@ -4727,26 +4821,223 @@ export default function App() {
                   </section>
                 )}
 
+                <details className="ns-filter"><summary>Додаткові фільтри та сортування</summary>
+                <div className="catalog-secondary-grid">
+                  {['Супермаркети', 'Страви', 'Сніданок', 'Обід', 'Вечеря', 'Перекуси'].map(filter => <button type="button" key={filter} className="filter-chip" aria-pressed={selectedCategoryFilter === filter} onClick={() => chooseFoodScope(filter)}>{filter}</button>)}
+                </div>
+                <div className="search-sort-container" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 12px', padding: '0 4px', marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
+                  <label htmlFor="food-sort-option">Сортувати за:</label>
+                  <select 
+                    id="food-sort-option"
+                    value={foodSortOption} 
+                    onChange={(e) => {setFoodSortOption(e.target.value);setBrowseMore(0);}}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderRadius: '6px',
+                      color: 'var(--text-dark)',
+                      padding: '4px 8px',
+                      fontSize: '11px',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="rank" style={{ background: '#1e1e24', color: '#fff' }}>Релевантністю</option>
+                    <option value="caloriesAsc" style={{ background: '#1e1e24', color: '#fff' }}>Калоріями (зростання)</option>
+                    <option value="caloriesDesc" style={{ background: '#1e1e24', color: '#fff' }}>Калоріями (спадання)</option>
+                    <option value="protein" style={{ background: '#1e1e24', color: '#fff' }}>Білками</option>
+                    <option value="name" style={{ background: '#1e1e24', color: '#fff' }}>Назвою (А-Я)</option>
+                  </select>
+                </div>
+
+                </details>
+                {!scopedPrivateSearch && searchQuery.trim().length >= 2 && selectedCategoryFilter !== 'Супермаркети' && (
+                  <div className="catalog-scope">
+                    <span>{expandedBrowse ? 'Розширений пошук' : 'Основні продукти'}</span>
+                    {!brandSearch && hasBasicMatch && <button type="button" className="btn-secondary" aria-pressed={showCatalogVariants} onClick={() => setShowCatalogVariants(value => !value)}>{showCatalogVariants ? 'Лише основні' : 'Показати всі варіанти'}</button>}
+                    {!hasBasicMatch && !showCatalogVariants && <button type="button" className="btn-secondary" onClick={() => setShowCatalogVariants(true)}>Шукати в усіх джерелах</button>}
+                  </div>
+                )}
+                <div className="catalog-result-heading"><h3>{isBrowseHome ? 'Прості продукти на щодень' : selectedProductType !== ALL_PRODUCT_TYPES ? selectedProductType : selectedCategoryFilter !== 'Усі' ? selectedCategoryFilter : 'Результати пошуку'}</h3><span>{visibleSearchFoods.length} із {filteredSearchFoods.length}</span></div>
+                {/* Results List */}
+                <div className="search-results-list">
+                  {isSearchingExternal && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px', fontSize: '13px', color: 'var(--color-accent)' }}>
+                      <RefreshCw className="spin" size={14} />
+                      <span>Шукаємо в українській базі продуктів...</span>
+                    </div>
+                  )}
+
+                  {isSearchingAI && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px', fontSize: '13px', color: '#a855f7' }}>
+                      <RefreshCw className="spin" size={14} />
+                      <span>Шукаю варіанти через ШІ…</span>
+                    </div>
+                  )}
+
+                  {filteredSearchFoods.length === 0 && filteredExternalSearchFoods.length === 0 && filteredAiSearchFoods.length === 0 && !isSearchingExternal && !isSearchingAI ? (
+                    <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px 20px', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+                      <span>{normalizedSearchQuery.length === 1 ? 'Введи ще один символ для пошуку у великій базі.' : selectedCategoryFilter === 'Недавні' ? 'Тут з’являться продукти, які додаси до щоденника.' : selectedCategoryFilter === 'Обрані' ? 'Познач продукт зірочкою, щоб швидко знайти його тут.' : 'Продуктів не знайдено. Спробуй іншу назву або створи свій продукт.'}</span>
+                      <button
+                        className="btn-primary"
+                        style={{ marginTop: '8px', padding: '8px 16px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', marginRight: 'auto' }}
+                        onClick={() => {
+                          setCustomFoodName(searchQuery);
+                          setCustomFoodCalories('');
+                          setCustomFoodProtein('');
+                          setCustomFoodFat('');
+                          setCustomFoodCarbs('');
+                          setCustomFoodWeight('100');
+                          setCustomFoodEditTarget(null);
+                          setIsCustomFoodModalOpen(true);
+                        }}
+                      >
+                        <Plus size={16} />
+                        {searchQuery ? 'Створити «' + searchQuery + '»' : 'Створити свій продукт'}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Local Results */}
+                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && visibleSearchFoods.map(food => {
+                        const borderCol = food.supermarket ? getSupermarketColor(food.supermarket) : undefined;
+                        const badgeClass = food.supermarket ? getSupermarketClass(food.supermarket) : '';
+
+                        return (
+                          <div
+                            key={food.id}
+                            className="search-food-item"
+                            style={borderCol ? { borderLeft: `4px solid ${borderCol}` } : undefined}
+                            onClick={event => { if (!event.target.closest('button')) selectSearchFood(food); }}
+                          >
+                            <button type="button" className="search-food-select" onClick={() => selectSearchFood(food)}>
+                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🥗'}</span>
+                            <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                              <span
+                                style={{
+                                  fontWeight: 600,
+                                  fontSize: '14px',
+                                  color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)',
+                                  cursor: food.isCustom || food.isCustomBarcode ? 'pointer' : 'default'
+                                }}
+                              >
+                                {getFoodDisplayName(food)}
+                              </span>
+                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                {[getFoodNutritionLabel(food), !food.isBrowseCanonical && shouldShowBrandPrefix(food, !!food.supermarket) && food.brand, food.displayName && food.name, food.productType].filter(Boolean).join(' • ')}
+                              </span>
+                            </span>
+                            </button>
+                            <div className="search-food-actions">
+                              {(food.isCustom || food.isCustomBarcode) && (
+                                <button
+                                  type="button"
+                                  className="search-edit-btn"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    openCustomFoodEditor(food);
+                                  }}
+                                  title="Редагувати КБЖВ"
+                                  aria-label="Редагувати КБЖВ"
+                                >
+                                  <Pencil size={15} />
+                                </button>
+                              )}
+                              {getFoodUsageCount(food) > 0 && (
+                                <span className="search-brand-badge search-usage-badge">
+                                  {getFoodUsageCount(food)}x
+                                </span>
+                              )}
+                              {food.supermarket ? (
+                                <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket}</span>
+                              ) : food.brand ? (
+                                <span className="search-brand-badge">{food.dataQuality === 'estimate' && !food.source ? `${food.brand} · Демо` : food.isBrowseCanonical && food.variantCount > 1 ? `Типове · ${food.variantCount} вар.` : food.brand}</span>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {/* AI Supermarket Results */}
+                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredAiSearchFoods.map(food => {
+                        const borderCol = getSupermarketColor(food.supermarket);
+                        const badgeClass = getSupermarketClass(food.supermarket);
+
+                        return (
+                          <button type="button"
+                            key={food.id}
+                            className="search-food-item"
+                            style={{ borderLeft: `4px solid ${borderCol}` }}
+                            onClick={() => {
+                              openCustomFoodForm({
+                                name: food.name,
+                                weight: food.weight || '100',
+                                notice: food.warning || 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
+                              });
+                            }}
+                          >
+                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🔮'}</span>
+                            <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                              <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
+                                {food.name}
+                              </span>
+                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внеси вручну
+                              </span>
+                            </span>
+                            <span className="search-food-actions">
+                              <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket || "ШІ"}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      {/* External Open Food Facts Results */}
+                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredExternalSearchFoods.map(food => (
+                        <button type="button"
+                          key={food.id}
+                          className="search-food-item"
+                          style={{ borderLeft: '3px solid var(--color-water)' }}
+                          onClick={() => selectSearchFood(food)}
+                        >
+                          <span className="search-food-icon" style={{ fontSize: '24px' }}>🛒</span>
+                          <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                            <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
+                              {food.name}
+                            </span>
+                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                              {[`${food.calories} ккал / 100 г`, shouldShowBrandPrefix(food, true) && food.brand, 'Open Food Facts'].filter(Boolean).join(' • ')}
+                            </span>
+                          </span>
+                          <span className="search-food-actions">
+                            <span className="search-brand-badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}>{food.sourceLabel || "База OFF"}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+                {!isCustomFoodModalOpen && visibleSearchFoods.length < filteredSearchFoods.length && <button type="button" className="btn-secondary catalog-more-products" onClick={() => setBrowseMore(value => value + 1)}>Показати ще продукти</button>}
+                <div className="catalog-extra-actions">
                 {searchQuery.trim().length >= 3 && ['Усі', 'Супермаркети'].includes(selectedCategoryFilter) && (
-                  <div className="search-more" style={{ padding: '0 16px 10px' }}>
+                  <div style={{ padding: '0 16px 10px' }}>
                     <button
                       type="button"
-                      className="btn-primary"
+                      className="btn-secondary"
                       onClick={() => triggerExternalProductSearch(searchQuery)}
                       disabled={isSearchingExternal}
                       style={{
                         width: '100%',
                         padding: '12px',
                         borderRadius: '14px',
-                        background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
-                        border: 'none',
-                        color: 'white',
+                        background: 'var(--ui-raised)',
+                        color: 'var(--ui-text)',
                         fontWeight: 600,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '8px',
-                        boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)'
+                        boxShadow: 'none'
                       }}
                     >
                       {isSearchingExternal ? (
@@ -4774,30 +5065,29 @@ export default function App() {
 
                 {/* AI Smart Search Button */}
                 {searchQuery.trim().length >= 2 && (
-                  <div className="search-more" style={{ padding: '0 16px 12px' }}>
+                  <div style={{ padding: '0 16px 12px' }}>
                     <button
-                      className="btn-primary"
+                      className="btn-secondary"
                       onClick={() => triggerAISmartSearch(searchQuery)}
                       disabled={isSearchingAI}
                       style={{
                         width: '100%',
                         padding: '12px',
                         borderRadius: '14px',
-                        background: 'linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%)',
-                        border: 'none',
-                        color: 'white',
+                        background: 'var(--ui-raised)',
+                        color: 'var(--ui-text)',
                         fontWeight: 600,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '8px',
-                        boxShadow: '0 4px 12px rgba(139, 92, 246, 0.2)'
+                        boxShadow: 'none'
                       }}
                     >
                       {isSearchingAI ? (
                         <>
                           <RefreshCw className="spin" size={16} />
-                          <span>Шукаю варіанти через ШІ…</span>
+                          <span>ШІ генерує найкращі варіанти...</span>
                         </>
                       ) : (
                         <>
@@ -4809,251 +5099,7 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Filter Chips */}
-                <div className="filter-chips-container">
-                  {['Усі', 'Недавні', 'Обрані', 'Моя база', 'Часті', 'Супермаркети', 'Страви', 'Сніданок', 'Обід', 'Вечеря', 'Перекуси'].map(filter => (
-                    <button
-                      key={filter}
-                      className={`filter-chip ${selectedCategoryFilter === filter ? 'active' : ''}`}
-                      onClick={() => setSelectedCategoryFilter(filter)}
-                    >
-                      {filter}
-                    </button>
-                  ))}
                 </div>
-
-                <details className="ns-filter"><summary>Категорія та сортування</summary>
-                <div className="search-sort-container" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 12px', padding: '0 4px', marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
-                  <label htmlFor="product-type-filter">Категорія:</label>
-                  <select
-                    id="product-type-filter"
-                    value={selectedProductType}
-                    onChange={(event) => setSelectedProductType(event.target.value)}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
-                      borderRadius: '6px',
-                      color: 'var(--text-dark)',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    <option value={ALL_PRODUCT_TYPES}>{ALL_PRODUCT_TYPES}</option>
-                    {PRODUCT_TYPES.map(productType => (
-                      <option key={productType} value={productType}>{productType}</option>
-                    ))}
-                  </select>
-                  <label htmlFor="food-sort-option">Сортувати за:</label>
-                  <select 
-                    id="food-sort-option"
-                    value={foodSortOption} 
-                    onChange={(e) => setFoodSortOption(e.target.value)}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
-                      borderRadius: '6px',
-                      color: 'var(--text-dark)',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    <option value="rank" style={{ background: '#1e1e24', color: '#fff' }}>Релевантністю</option>
-                    <option value="caloriesAsc" style={{ background: '#1e1e24', color: '#fff' }}>Калоріями (зростання)</option>
-                    <option value="caloriesDesc" style={{ background: '#1e1e24', color: '#fff' }}>Калоріями (спадання)</option>
-                    <option value="protein" style={{ background: '#1e1e24', color: '#fff' }}>Білками</option>
-                    <option value="name" style={{ background: '#1e1e24', color: '#fff' }}>Назвою (А-Я)</option>
-                  </select>
-                </div>
-
-                </details>
-                {/* Results List */}
-                <div className="search-results-list">
-                  {isSearchingExternal && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px', fontSize: '13px', color: 'var(--color-accent)' }}>
-                      <RefreshCw className="spin" size={14} />
-                      <span>Шукаємо в українській базі продуктів...</span>
-                    </div>
-                  )}
-
-                  {isSearchingAI && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px', fontSize: '13px', color: '#a855f7' }}>
-                      <RefreshCw className="spin" size={14} />
-                      <span>Шукаю варіанти через ШІ…</span>
-                    </div>
-                  )}
-
-                  {filteredSearchFoods.length === 0 && americanFoodsCount === 0 && filteredExternalSearchFoods.length === 0 && filteredAiSearchFoods.length === 0 && !isSearchingExternal && !isSearchingAI ? (
-                    <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px 20px', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                      <span>{normalizedSearchQuery.length === 1 ? 'Введи ще один символ для пошуку у великій базі.' : selectedCategoryFilter === 'Недавні' ? 'Тут з’являться продукти, які додаси до щоденника.' : selectedCategoryFilter === 'Обрані' ? 'Познач продукт зірочкою, щоб швидко знайти його тут.' : 'Продуктів не знайдено. Спробуй іншу назву або створи свій продукт.'}</span>
-                      <button
-                        className="btn-primary"
-                        style={{ marginTop: '8px', padding: '8px 16px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', marginRight: 'auto' }}
-                        onClick={() => {
-                          setCustomFoodName(searchQuery);
-                          setCustomFoodCalories('');
-                          setCustomFoodProtein('');
-                          setCustomFoodFat('');
-                          setCustomFoodCarbs('');
-                          setCustomFoodWeight('100');
-                          setCustomFoodEditTarget(null);
-                          setIsCustomFoodModalOpen(true);
-                        }}
-                      >
-                        <Plus size={16} />
-                        {searchQuery ? 'Створити «' + searchQuery + '»' : 'Створити свій продукт'}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Local Results */}
-                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && [
-                        ...filteredSearchFoods,
-                        ...(americanFoodsCount > 0 ? [AMERICAN_FOODS_TOGGLE] : []),
-                        ...visibleAmericanFoods
-                      ].map(food => {
-                        if (food === AMERICAN_FOODS_TOGGLE) return (
-                          <div key={food.id} className="american-foods">
-                            {filteredSearchFoods.length === 0 && <p>Серед українських продуктів такого не знайшлося.</p>}
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              aria-expanded={americanFoodsOpen}
-                              onClick={() => setAmericanFoodsQuery(americanFoodsOpen ? '' : normalizedSearchQuery)}
-                            >
-                              {americanFoodsOpen ? 'Сховати продукти зі США' : `Показати продукти зі США (${americanFoodsCount})`}
-                            </button>
-                            {americanFoodsOpen && <p>Це американський довідник. Звіряй англійську назву: страва може бути іншою.</p>}
-                          </div>
-                        );
-                        const borderCol = food.supermarket ? getSupermarketColor(food.supermarket) : undefined;
-                        const badgeClass = food.supermarket ? getSupermarketClass(food.supermarket) : '';
-
-                        return (
-                          <div
-                            key={food.id}
-                            className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectSearchFood(food); } }}
-                            style={borderCol ? { borderLeft: `4px solid ${borderCol}` } : undefined}
-                            onClick={() => {
-                              selectSearchFood(food);
-                            }}
-                          >
-                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🥗'}</span>
-                            <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                              <span
-                                style={{
-                                  fontWeight: 600,
-                                  fontSize: '14px',
-                                  color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)',
-                                  cursor: food.isCustom || food.isCustomBarcode ? 'pointer' : 'default'
-                                }}
-                              >
-                                {getFoodDisplayName(food)}
-                              </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {[getFoodNutritionLabel(food), shouldShowBrandPrefix(food, !!food.supermarket) && food.brand, food.displayName && food.name, food.productType].filter(Boolean).join(' • ')}
-                              </span>
-                            </div>
-                            <div className="search-food-actions">
-                              {(food.isCustom || food.isCustomBarcode) && (
-                                <button
-                                  type="button"
-                                  className="search-edit-btn"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    openCustomFoodEditor(food);
-                                  }}
-                                  title="Редагувати КБЖВ"
-                                  aria-label="Редагувати КБЖВ"
-                                >
-                                  <Pencil size={15} />
-                                </button>
-                              )}
-                              {getFoodUsageCount(food) > 0 && (
-                                <span className="search-brand-badge search-usage-badge">
-                                  {getFoodUsageCount(food)}x
-                                </span>
-                              )}
-                              {food.supermarket ? (
-                                <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket}</span>
-                              ) : null}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {/* AI Supermarket Results */}
-                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredAiSearchFoods.map(food => {
-                        const borderCol = getSupermarketColor(food.supermarket);
-                        const badgeClass = getSupermarketClass(food.supermarket);
-
-                        return (
-                          <div
-                            key={food.id}
-                            className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}
-                            style={{ borderLeft: `4px solid ${borderCol}` }}
-                            onClick={() => {
-                              openCustomFoodForm({
-                                name: food.name,
-                                weight: food.weight || '100',
-                                notice: food.warning || 'Підказка ШІ може бути приблизною. Введи КБЖВ з етикетки або перевіреного джерела перед збереженням.'
-                              });
-                            }}
-                          >
-                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🔮'}</span>
-                            <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                              <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
-                                {food.name}
-                              </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внеси вручну
-                              </span>
-                            </div>
-                            <div className="search-food-actions">
-                              <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket || "ШІ"}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {/* External Open Food Facts Results */}
-                      {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredExternalSearchFoods.map(food => (
-                        <div
-                          key={food.id}
-                          className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}
-                          style={{ borderLeft: '3px solid var(--color-water)' }}
-                          onClick={() => selectSearchFood(food)}
-                        >
-                          <span className="search-food-icon" style={{ fontSize: '24px' }}>🛒</span>
-                          <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                            <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
-                              {food.name}
-                            </span>
-                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                              {[`${food.calories} ккал / 100 г`, shouldShowBrandPrefix(food, true) && food.brand, 'Open Food Facts'].filter(Boolean).join(' • ')}
-                            </span>
-                          </div>
-                          <div className="search-food-actions">
-                            <span className="search-brand-badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}>{food.sourceLabel || "База OFF"}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
-
               </div>
             )}
 
@@ -5085,6 +5131,7 @@ export default function App() {
                 <button 
                   className="shutter-btn-outer" 
                   onClick={capturePhoto}
+                  aria-label="Зробити фото їжі"
                   disabled={!cameraActive || !allowCameraTrigger}
                   style={{ 
                     opacity: (cameraActive && allowCameraTrigger) ? 1 : 0.5,
@@ -5112,7 +5159,7 @@ export default function App() {
             )}
 
             {/* Bottom Actions for Barcode Mode (Camera active, no result, no loading) */}
-            {scannerMode === 'barcode' && cameraActive && !barcodeResult && !isBarcodeScanning && !barcodeLoading && (
+            {scannerMode === 'barcode' && cameraActive && !barcodeResult && !barcodeNotFound && !isBarcodeScanning && !barcodeLoading && (
               <div className="camera-actions-wrapper">
                 <button
                   type="button"
@@ -5127,7 +5174,7 @@ export default function App() {
                   Сканувати без ШІ
                 </button>
 
-                {renderBarcodeForm()}
+                {renderManualBarcodeForm()}
 
                 <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', width: '100%' }}>
                   <button 
@@ -5155,6 +5202,7 @@ export default function App() {
                   <button 
                     className="shutter-btn-outer" 
                     onClick={captureBarcodePhoto}
+                    aria-label="Зробити фото штрих-коду"
                     disabled={!cameraActive || !allowCameraTrigger}
                     style={{ 
                       opacity: (cameraActive && allowCameraTrigger) ? 1 : 0.5,
@@ -5199,6 +5247,8 @@ export default function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button 
                     className="calendar-toggle-btn"
+                    aria-label={isCalendarExpanded ? "Згорнути календар" : "Розгорнути календар"}
+                    aria-expanded={isCalendarExpanded}
                     onClick={() => setIsCalendarExpanded(prev => !prev)}
                     style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 0 }}
                   >
@@ -5209,7 +5259,7 @@ export default function App() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <button className="date-arrow-btn" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}>
+                  <button className="date-arrow-btn" aria-label="Попередній місяць" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}>
                     <ChevronLeft size={16} />
                   </button>
                   <button 
@@ -5223,7 +5273,7 @@ export default function App() {
                   >
                     Сьогодні
                   </button>
-                  <button className="date-arrow-btn" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))}>
+                  <button className="date-arrow-btn" aria-label="Наступний місяць" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))}>
                     <ChevronRight size={16} />
                   </button>
                 </div>
@@ -5248,8 +5298,12 @@ export default function App() {
                       const hasWater = waterIntake[cell.dateString] > 0;
                       
                       return (
-                        <div 
+                        <button
+                          type="button"
                           key={idx}
+                          aria-label={`${parseLocalDate(cell.dateString).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}${hasMeals ? ', є записи їжі' : ''}${hasWater ? ', є записи води' : ''}`}
+                          aria-pressed={isSelected}
+                          aria-current={isToday ? 'date' : undefined}
                           className={`calendar-day ${!cell.isCurrentMonth ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
                           onClick={() => setSelectedDate(cell.dateString)}
                           style={{
@@ -5267,11 +5321,11 @@ export default function App() {
                           }}
                         >
                           <span>{cell.day}</span>
-                          <div className="dots-container" style={{ display: 'flex', gap: '2px', position: 'absolute', bottom: '4px' }}>
+                          <span aria-hidden="true" className="dots-container" style={{ display: 'flex', gap: '2px', position: 'absolute', bottom: '4px' }}>
                             {hasMeals && <span className="dot-indicator dot-meals" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#10b981' }}></span>}
                             {hasWater && <span className="dot-indicator dot-water" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#3b82f6' }}></span>}
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -5574,18 +5628,26 @@ export default function App() {
                     <NumberInput
                       className="settings-input"
                       aria-label="Вага профілю, кг"
-                      value={profile.weight}
-                      onValueChange={(value) => handleProfileChange('weight', value)}
+                      value={profileNumberDrafts.weight ?? profile.weight}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.weight}
+                      aria-describedby={profileNumberErrors.weight ? 'profile-weight-error' : undefined}
+                      onValueChange={(value) => handleProfileNumberChange('weight', value)}
                     />
+                    {profileNumberErrors.weight && <p id="profile-weight-error" role="alert" className="field-error">{profileNumberErrors.weight}</p>}
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Зріст, см</span>
                     <NumberInput
                       className="settings-input"
                       aria-label="Зріст профілю, см"
-                      value={profile.height}
-                      onValueChange={(value) => handleProfileChange('height', value)}
+                      value={profileNumberDrafts.height ?? profile.height}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.height}
+                      aria-describedby={profileNumberErrors.height ? 'profile-height-error' : undefined}
+                      onValueChange={(value) => handleProfileNumberChange('height', value)}
                     />
+                    {profileNumberErrors.height && <p id="profile-height-error" role="alert" className="field-error">{profileNumberErrors.height}</p>}
                   </div>
                 </div>
 
@@ -5595,10 +5657,14 @@ export default function App() {
                     <NumberInput
                       className="settings-input"
                       aria-label="Вік профілю"
-                      value={profile.age}
+                      value={profileNumberDrafts.age ?? profile.age}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.age}
+                      aria-describedby={profileNumberErrors.age ? 'profile-age-error' : undefined}
                       allowDecimal={false}
-                      onValueChange={(value) => handleProfileChange('age', value)}
+                      onValueChange={(value) => handleProfileNumberChange('age', value)}
                     />
+                    {profileNumberErrors.age && <p id="profile-age-error" role="alert" className="field-error">{profileNumberErrors.age}</p>}
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Стать для формули:</span>
@@ -5646,6 +5712,8 @@ export default function App() {
                   </select>
                 </div>
 
+                {invalidProfileDraft && <p className="settings-info-text" role="status">Некоректні поля не збережено. Показано останні збережені цілі; виправ дані для нового розрахунку.</p>}
+                {!invalidProfileDraft && profile.targetsMode !== 'manual' && !automatic(profile) && <p className="settings-info-text" role="status">Автоматичний розрахунок недоступний: внеси правильні дані профілю, стать та активність, або скористайся власним планом.</p>}
                 <div style={{ borderTop: '1px solid var(--border-dark)', paddingTop: '14px', marginTop: '4px' }}>
                   <span className="settings-label">
                     Денні нормативи - {profile.targetsMode === 'manual' ? 'власний план' : hasTargets(profile) ? 'автоматичний розрахунок' : 'заповни профіль'}:
@@ -5747,6 +5815,7 @@ export default function App() {
                     className="btn-secondary"
                     style={{ width: '100%', marginTop: '10px' }}
                     onClick={handleUseAutomaticTargets}
+                    disabled={invalidProfileDraft}
                   >
                     <RefreshCw size={16} /> Розрахувати цілі за профілем
                   </button>
@@ -5772,9 +5841,13 @@ export default function App() {
                       aria-label="Вага для запису, кг"
                       style={{ width: '100%' }}
                       value={weightInput}
-                      onValueChange={(value) => setWeightInput(value)}
+                      preserveInvalid
+                      aria-invalid={!!weightError}
+                      aria-describedby={weightError ? 'weight-log-error' : undefined}
+                      onValueChange={(value) => { setWeightInput(value); setWeightError(''); }}
                       placeholder="напр. 70.5"
                     />
+                    {weightError && <p className="field-error" id="weight-log-error" role="alert">{weightError}</p>}
                   </div>
                   <button 
                     className="btn-primary"
@@ -5953,8 +6026,8 @@ export default function App() {
               <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Виконання цілі по днях</h3><p className="settings-info-text">Для дат без історії цілей використано поточний профіль.</p>
               <div className="heatmap-container">
                 {weeklyAnalytics.map((day, i) => (
-                  <div key={i} className="heatmap-day" onClick={() => { setSelectedDate(day.dateStr); setActiveTab('dashboard'); }}>
-                    <div
+                  <button key={i} type="button" className="heatmap-day" aria-label={`${day.dateStr}: ${day.goal ? day.goalPercent + '% від цілі' : 'Без цілі'}`} onClick={() => { setSelectedDate(day.dateStr); setActiveTab('dashboard'); }}>
+                    <span
                       className="heatmap-cell"
                       style={{
                         background: !day.goal || day.calories === 0
@@ -5969,10 +6042,10 @@ export default function App() {
                       title={day.goal ? `${day.goalPercent}% від цілі (${day.calories} ккал)` : 'Без цілі'}
                     >
                       {day.goalPercent > 0 && <span style={{ fontSize: '10px', fontWeight: 700, color: '#fff' }}>{day.goalPercent}%</span>}
-                    </div>
-                    <div className="heatmap-label">{day.label}</div>
-                    <div className="heatmap-day-num">{day.dayNum}</div>
-                  </div>
+                    </span>
+                    <span className="heatmap-label">{day.label}</span>
+                    <span className="heatmap-day-num">{day.dayNum}</span>
+                  </button>
                 ))}
               </div>
               <div style={{ marginTop: '10px', display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--text-dark-muted)' }}>
@@ -6221,9 +6294,9 @@ export default function App() {
                   <span className="settings-label" style={{ marginBottom: 0 }}>Показувати трекер води</span>
                   <input
                     type="checkbox"
+                    role="switch" className="settings-switch"
                     checked={showWaterTracker}
                     onChange={(e) => setShowWaterTracker(e.target.checked)}
-                    style={{ width: '20px', height: '20px', accentColor: 'var(--color-accent)', cursor: 'pointer' }}
                   />
                 </label>
               </div>
@@ -6737,21 +6810,20 @@ export default function App() {
 
       {/* Модальне вікно для створення продукту вручну */}
       {isCustomFoodModalOpen && (
-        <div className="modal-backdrop" onClick={closeCustomFoodModal}>
-          <div className="modal-content glassmorphic-modal" onClick={(e) => e.stopPropagation()}>
+        <AccessibleModal labelledBy="custom-food-title" onClose={closeCustomFoodModal}>
             <div className="modal-header">
-              <h3>{customFoodEditTarget ? '✏️ Редагувати продукт у моїй базі' : '➕ Додати продукт у мою базу'}</h3>
-              <button className="modal-close-btn" onClick={closeCustomFoodModal}>
+              <h3 id="custom-food-title">{customFoodEditTarget ? '✏️ Редагувати продукт у моїй базі' : '➕ Додати продукт у мою базу'}</h3>
+              <button className="modal-close-btn" aria-label="Закрити форму продукту" onClick={closeCustomFoodModal}>
                 <X size={16} />
               </button>
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="settings-group" style={{ textAlign: 'left' }}>
-                <label className="modal-label">Назва продукту:</label>
+                <label htmlFor="custom-food-name" className="modal-label">Назва продукту:</label>
                 <input 
                   type="text"
-                  className="modal-input"
+                  id="custom-food-name" className="modal-input"
                   placeholder="Наприклад: Вівсянка звичайна"
                   value={customFoodName}
                   onChange={(e) => setCustomFoodName(e.target.value)}
@@ -6767,18 +6839,18 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Вага порції (г):</label>
+                  <label htmlFor="custom-food-weight" className="modal-label">Вага порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-weight" className="modal-input"
                     placeholder="100"
                     value={customFoodWeight}
                     onValueChange={(value) => setCustomFoodWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Калорії порції (ккал):</label>
+                  <label htmlFor="custom-food-calories" className="modal-label">Калорії порції (ккал):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-calories" className="modal-input"
                     placeholder="350"
                     value={customFoodCalories}
                     onValueChange={(value) => setCustomFoodCalories(value)}
@@ -6788,9 +6860,9 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
+                  <label htmlFor="custom-food-protein" className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-protein" className="modal-input"
                     placeholder="12"
                     value={customFoodProtein}
                     onValueChange={(value) => setCustomFoodProtein(value)}
@@ -6798,9 +6870,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
+                  <label htmlFor="custom-food-fat" className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-fat" className="modal-input"
                     placeholder="2.5"
                     value={customFoodFat}
                     onValueChange={(value) => setCustomFoodFat(value)}
@@ -6808,9 +6880,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
+                  <label htmlFor="custom-food-carbs" className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-carbs" className="modal-input"
                     placeholder="68"
                     value={customFoodCarbs}
                     onValueChange={(value) => setCustomFoodCarbs(value)}
@@ -6841,20 +6913,18 @@ export default function App() {
                 {customFoodEditTarget ? 'Оновити продукт' : 'Зберегти в базу'}
               </button>
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
 
       {/* Модальне вікно для створення продукту зі штрих-кодом (який не знайдено) */}
       {isBarcodeNotFoundModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
-          <div className="modal-content glassmorphic-modal" onClick={(e) => e.stopPropagation()}>
+        <AccessibleModal labelledBy="barcode-product-title" onClose={() => setIsBarcodeNotFoundModalOpen(false)}>
             <div className="modal-header">
               <div>
-                <h3>➕ Зберегти продукт у базу</h3>
+                <h3 id="barcode-product-title">➕ Зберегти продукт у базу</h3>
                 <span style={{ fontSize: '11px', opacity: 0.7, color: 'var(--color-water)' }}>Код: {barcodeNotFound}</span>
               </div>
-              <button className="modal-close-btn" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
+              <button className="modal-close-btn" aria-label="Закрити форму штрих-коду" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
                 <X size={16} />
               </button>
             </div>
@@ -6886,10 +6956,10 @@ export default function App() {
                 </div>
               )}
               <div className="settings-group" style={{ textAlign: 'left' }}>
-                <label className="modal-label">Назва продукту:</label>
+                <label htmlFor="barcode-food-name" className="modal-label">Назва продукту:</label>
                 <input 
                   type="text"
-                  className="modal-input"
+                  id="barcode-food-name" className="modal-input"
                   placeholder="Введи назву продукту"
                   value={fallbackName}
                   onChange={(e) => setFallbackName(e.target.value)}
@@ -6898,18 +6968,18 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Вага порції (г):</label>
+                  <label htmlFor="barcode-food-weight" className="modal-label">Вага порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-weight" className="modal-input"
                     placeholder="100"
                     value={fallbackWeight}
                     onValueChange={(value) => setFallbackWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Калорії порції (ккал):</label>
+                  <label htmlFor="barcode-food-calories" className="modal-label">Калорії порції (ккал):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-calories" className="modal-input"
                     placeholder="350"
                     value={fallbackCalories}
                     onValueChange={(value) => setFallbackCalories(value)}
@@ -6919,9 +6989,9 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
+                  <label htmlFor="barcode-food-protein" className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-protein" className="modal-input"
                     placeholder="12"
                     value={fallbackProtein}
                     onValueChange={(value) => setFallbackProtein(value)}
@@ -6929,9 +6999,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
+                  <label htmlFor="barcode-food-fat" className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-fat" className="modal-input"
                     placeholder="2.5"
                     value={fallbackFat}
                     onValueChange={(value) => setFallbackFat(value)}
@@ -6939,9 +7009,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
+                  <label htmlFor="barcode-food-carbs" className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-carbs" className="modal-input"
                     placeholder="68"
                     value={fallbackCarbs}
                     onValueChange={(value) => setFallbackCarbs(value)}
@@ -6972,9 +7042,19 @@ export default function App() {
                 Зберегти в базу
               </button>
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
+
+      {weightConfirmation && <AccessibleModal labelledBy="weight-confirm-title" onClose={() => commitRecordedWeight(weightConfirmation.weight, false)}>
+        <div className="modal-header"><h3 id="weight-confirm-title">Перерахувати цілі?</h3></div>
+        <div className="modal-body">
+          <p>Запис ваги: {weightConfirmation.weight} кг. Нова ціль — {weightConfirmation.calories} ккал. Можна зберегти вагу й залишити попередні цілі.</p>
+        </div>
+        <div className="modal-footer weight-confirm-footer">
+          <button type="button" className="btn-secondary" onClick={() => commitRecordedWeight(weightConfirmation.weight, false)}>Залишити цілі</button>
+          <button type="button" className="btn-primary" onClick={() => commitRecordedWeight(weightConfirmation.weight, true)}>Перерахувати</button>
+        </div>
+      </AccessibleModal>}
 
       {/* Toast Notification Container */}
       {updateRegistration && (
@@ -6991,7 +7071,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className={`toast-notification toast-${toast.type}`}>
+        <div className={`toast-notification toast-${toast.type} ${activeTab === 'scanner' ? 'toast-scanner' : ''}`}>
           <div role="status" className="toast-content">
             <span className="toast-icon">
               {toast.type === 'success' && <Check size={16} style={{ color: '#10b981' }} />}

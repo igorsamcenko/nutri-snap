@@ -65,9 +65,9 @@ const PRODUCT_TYPE_RULES = [
   {
     type: 'Молочне',
     phrases: ['вершкове масло', 'сливочное масло', 'maslo mleczne'],
-    exactWords: ['butter', 'beurre', 'masło', 'maslo'],
+    exactWords: ['сир', 'сиру', 'сири', 'butter', 'beurre', 'masło', 'maslo'],
     roots: [
-      'молок', 'молоч', 'сир', 'йогурт', 'кефір', 'кефир', 'сметан', 'вершк',
+      'молок', 'молоч', 'сирок', 'сирн', 'йогурт', 'кефір', 'кефир', 'сметан', 'вершк',
       'ряжанк', 'творог', 'milk', 'cheese', 'yogurt', 'yoghurt', 'kefir', 'dairy',
       'cream', 'mleko', 'jogurt', 'smietan', 'twarog', 'tvorog', 'lapte', 'branz', 'iaurt', 'smantan',
       'serek', 'skyr', 'mozzarel', 'camembert', 'fromage', 'philadelphia'
@@ -281,8 +281,30 @@ export function getProductTaxonomySearchAliases(product = {}) {
   return [...new Set(aliases)];
 }
 
+// A recognizable leading food name takes precedence over ingredient/alias words.
+// In particular "сирий" is not cheese, and "нектарин" is not nectar.
+const COMMON_FOOD_HEADS = [
+  ['Готові страви', /^(?:курячий суп|рибний суп|пюре картопляне|деруни|млинці|плов|салат (?:цезар|олівє|грецький)|паста болоньєзе)(?: |$)/u],
+  ['Яйця', /^(?:куряч[ііе] яйц|перепелин[ііе] яйц)/u],
+  ['М’ясо та птиця', /^(?:куряч|куряче|куряча|індич|ялович|свинин|теляти|фарш|філе куряч|сосиск|сардельк|ковбас|нагетс)/u],
+  ['Риба та морепродукти', /^(?:хек|лосос|скумбр|тунец|оселед|сардин|кревет|міді|кальмар|крабов|форел|тріск|минтай|судак|короп)/u],
+  ['Овочі та фрукти', /^(?:яблук|банан|груш|персик|нектарин|полуниц|чорниц|лохин|малин|ожин|вишн|черешн|слив|абрикос|кавун|дин[яі]|гранат|ківі|авокад|брокол|перець|гриб|печериц|глив|шпинат|кабач|баклаж|часник|кріп|петруш|салат (?:листов|айсберг)|кукурудз[а-яіїє]* (?:консерв|заморож)|кураг|родзин|чорнослив|картопл|моркв|оливк)/u],
+  ['Крупи та макарони', /^(?:рис(?: |$)|греч|вівсян|пшон|перлов|булгур|кускус|макарон|кіноа)/u],
+  ['Напої', /^(?:капучино|лате|какао|кола)(?: |$)/u],
+  ['Снеки', /^(?:кешю|фундук|мигдал|волоськ|арахіс(?: |$)(?!паста))/u],
+  ['Олії та жири', /^(?:арахісова паста|паста арахісова)/u],
+  ['Бобові', /^(?:хумус)/u],
+  ['Спортивне харчування', /^(?:протеїн|ізолят протеїну|креатин)/u],
+  ['Хліб і випічка', /^(?:тортилья)/u],
+  ['Солодощі', /^(?:мед(?: |$)|пряник|батончик мюслі)/u],
+];
+
 export function inferProductType(product = {}) {
   if (VALID_PRODUCT_TYPES.has(product.productType)) return product.productType;
+
+  const head = normalizeProductTypeText(product.name);
+  const headMatch = COMMON_FOOD_HEADS.find(([, pattern]) => pattern.test(head));
+  if (headMatch) return headMatch[0];
 
   const text = normalizeProductTypeText([
     product.name,

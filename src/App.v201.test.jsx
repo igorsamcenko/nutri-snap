@@ -44,7 +44,7 @@ describe('NutriSnap 2.0.1', () => {
     const { container } = render(<App />);
     fireEvent.click(container.querySelector('.scan-fab'));
     fireEvent.click(screen.getByRole('button', { name: /Штрих-код/ }));
-    const input = screen.getByLabelText('Цифри штрихкоду');
+    const input = screen.getByLabelText('Цифри під штрихкодом');
     fireEvent.change(input, { target: { value: '48-20 000' } });
     expect(input.value).toBe('4820000');
     fireEvent.submit(input.closest('form'));

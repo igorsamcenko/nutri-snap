@@ -862,24 +862,24 @@ body.light-mode .nav-item:hover {
   padding-bottom: 0;
 }
 
-.barcode-manual {
+.manual-barcode-entry {
   width: 100%;
   max-width: 340px;
 }
 
-.camera-placeholder .barcode-manual {
+.camera-placeholder .manual-barcode-entry {
   margin-top: 16px;
 }
 
-.barcode-manual .barcode-input-wrapper {
+.manual-barcode-entry .barcode-input-wrapper {
   margin: 0;
 }
 
-.barcode-manual .barcode-input {
+.manual-barcode-entry .barcode-input {
   min-width: 0;
 }
 
-.barcode-manual .btn-primary {
+.manual-barcode-entry .btn-primary {
   width: auto;
   margin: 0;
   padding: 0 20px;
@@ -4561,55 +4561,55 @@ body.light-mode .sheet-macro-label {
 /* ============================================================================
    Екрани камери й штрихкоду завжди темні, тож і в світлій темі текст на них світлий
    ============================================================================ */
-body.light-mode .dark-stage .app-header .btn-secondary,
-body.light-mode .dark-stage .camera-placeholder .btn-secondary {
+body.light-mode .camera-dark-surface .app-header .btn-secondary,
+body.light-mode .camera-dark-surface .camera-placeholder .btn-secondary {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.24);
   color: #f8fafc;
 }
 
-.dark-stage .camera-placeholder .btn-secondary {
+.camera-dark-surface .camera-placeholder .btn-secondary {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-body.light-mode .dark-stage .scanner-sub-tabs {
+body.light-mode .camera-dark-surface .scanner-sub-tabs {
   background: rgba(255, 255, 255, 0.12);
 }
 
-.dark-stage .scanner-sub-tab:not(.active),
-body.light-mode .dark-stage .scanner-sub-tab:not(.active) {
+.camera-dark-surface .scanner-sub-tab:not(.active),
+body.light-mode .camera-dark-surface .scanner-sub-tab:not(.active) {
   color: #e2e8f0;
 }
 
-body.light-mode .dark-stage .barcode-input {
+body.light-mode .camera-dark-surface .barcode-input {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.28);
   color: #f8fafc;
 }
 
-.dark-stage .barcode-input::placeholder {
+.camera-dark-surface .barcode-input::placeholder {
   color: #cbd5e1;
 }
 
-.dark-stage .add-food-context,
-.dark-stage .add-food-context span {
+.camera-dark-surface .add-food-context,
+.camera-dark-surface .add-food-context span {
   color: #f8fafc;
 }
 
-body.light-mode .dark-stage .ai-photo-notice,
-body.light-mode .dark-stage .ai-photo-notice.compact {
+body.light-mode .camera-dark-surface .ai-photo-notice,
+body.light-mode .camera-dark-surface .ai-photo-notice.compact {
   background: rgba(69, 42, 9, 0.92);
   border-color: rgba(251, 191, 36, 0.45);
   color: #fde68a;
 }
 
-body.light-mode .dark-stage .ai-photo-notice p {
+body.light-mode .camera-dark-surface .ai-photo-notice p {
   color: #fef3c7;
 }
 
-body.light-mode .dark-stage .ai-photo-notice button {
+body.light-mode .camera-dark-surface .ai-photo-notice button {
   background: rgba(251, 191, 36, 0.22);
   border-color: rgba(251, 191, 36, 0.5);
   color: #fffbeb;
@@ -4654,6 +4654,9 @@ body.light-mode .dark-stage .ai-photo-notice button {
 .search-mode > .app-header,
 .search-mode .camera-view-container > .app-header,
 .search-mode .ns-recipes,
+.search-mode .catalog-navigation,
+.search-mode .catalog-result-heading,
+.search-mode .catalog-scope > span,
 .search-mode .search-status,
 .search-mode .filter-chips-container,
 .search-mode .ns-filter,
@@ -4745,9 +4748,9 @@ body.light-mode .dark-stage .ai-photo-notice button {
 }
 
 /* Цифри штрихкоду: над клавіатурою лишаємо «Назад» і саме поле. */
-.keyboard-open .dark-stage .add-food-context,
-.keyboard-open .dark-stage .scanner-sub-tabs,
-.keyboard-open .camera-placeholder:has(.barcode-manual) > :not(.barcode-manual) {
+.keyboard-open .camera-dark-surface .add-food-context,
+.keyboard-open .camera-dark-surface .scanner-sub-tabs,
+.keyboard-open .camera-placeholder:has(.manual-barcode-entry) > :not(.manual-barcode-entry) {
   display: none !important;
 }
 
@@ -4759,7 +4762,7 @@ body.light-mode .dark-stage .ai-photo-notice button {
   display: none;
 }
 
-.keyboard-open .camera-placeholder .barcode-manual {
+.keyboard-open .camera-placeholder .manual-barcode-entry {
   margin-top: 0;
 }
 

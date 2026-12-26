@@ -36,9 +36,9 @@ describe('camera and barcode screens in the light theme', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(tab) }));
 
     const texts = container.querySelectorAll([
-      '.dark-stage .btn-secondary', '.dark-stage .scanner-sub-tab:not(.active)', '.camera-placeholder h3',
+      '.camera-dark-surface .btn-secondary', '.camera-dark-surface .scanner-sub-tab:not(.active)', '.camera-placeholder h3',
       '.camera-placeholder > p', '.add-food-context > span', '.ai-photo-notice p', '.ai-photo-notice button',
-      '.dark-stage .barcode-input'
+      '.camera-dark-surface .barcode-input'
     ].join(','));
     expect(texts.length).toBeGreaterThan(6);
     texts.forEach(element => expect(brightness(element), element.textContent || element.className).toBeGreaterThan(180));

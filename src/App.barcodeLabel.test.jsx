@@ -52,7 +52,7 @@ afterEach(() => {
 async function openBarcodeNotFoundForm(container) {
   fireEvent.click(container.querySelector('.scan-fab'));
   fireEvent.click(screen.getByRole('button', { name: /Штрих-код/ }));
-  const barcodeInput = await screen.findByPlaceholderText('Цифри під штрихкодом');
+  const barcodeInput = await screen.findByPlaceholderText('Наприклад, 4820000000000');
   fireEvent.change(barcodeInput, { target: { value: BARCODE } });
   fireEvent.submit(barcodeInput.closest('form'));
   fireEvent.click(await screen.findByRole('button', { name: /Ввести КБЖВ з етикетки/ }, { timeout: 10000 }));

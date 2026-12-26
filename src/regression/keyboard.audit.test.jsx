@@ -51,7 +51,7 @@ describe('typing with the keyboard open', () => {
     expect(shown(container.querySelector('.app-container > .app-header'))).toBe(false);
     expect(shown(container.querySelector('.camera-view-container > .app-header'))).toBe(false);
     expect(shown(container.querySelector('.ns-recipes'))).toBe(false);
-    expect(shown(container.querySelector('.filter-chips-container'))).toBe(false);
+    expect(shown(container.querySelector('.catalog-navigation'))).toBe(false);
     expect(document.documentElement.style.getPropertyValue('--visible-height')).toBe('249px');
 
     const field = px(container.querySelector('.search-input-wrapper'), 'height');
@@ -89,10 +89,10 @@ describe('typing with the keyboard open', () => {
   it('shows the barcode field above the keyboard', () => {
     const { container } = openSearch();
     fireEvent.click(screen.getByRole('button', { name: /Штрих-код/ }));
-    const input = screen.getByLabelText('Цифри штрихкоду');
+    const input = screen.getByLabelText('Цифри під штрихкодом');
     focus(input);
     setKeyboard(SMALL);
-    expect(shown(container.querySelector('.barcode-manual'))).toBe(true);
+    expect(shown(container.querySelector('.manual-barcode-entry'))).toBe(true);
     expect(shown(container.querySelector('.camera-placeholder h3'))).toBe(false);
     expect(shown(container.querySelector('.scanner-sub-tabs'))).toBe(false);
     setKeyboard(780);
