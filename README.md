@@ -1,6 +1,6 @@
 # NutriSnap
 
-NutriSnap is a mobile-first React/Vite app for tracking meals, water intake, calories, and macros. It supports food photo analysis through Gemini, barcode lookup through Open Food Facts, a local food database, custom foods, favorites, PWA install support, and local backup/restore.
+NutriSnap is a mobile-first React/Vite app for tracking meals, water intake, calories, and macros. It supports food photo analysis through Gemini or OpenAI, barcode lookup through Open Food Facts, a local food database, custom foods, favorites, PWA install support, and local backup/restore.
 
 ## Product data
 
@@ -10,7 +10,7 @@ The repository also contains a compact Ukrainian Open Food Facts snapshot for lo
 
 The app also ships a compact snapshot of generic foods and prepared dishes from [USDA FoodData Central](https://fdc.nal.usda.gov/). USDA data are public domain under [CC0 1.0](https://fdc.nal.usda.gov/data-documentation/), so using the local catalogue needs no API key and creates no per-search cost. The importer combines Foundation Foods, FNDDS 2021-2023, and SR Legacy, keeps only complete plausible per-100 g calories and macros, merges duplicate descriptions, and adds controlled Ukrainian display names and search aliases for common foods and preparation states. Search ranking promotes simple staple foods above desserts, mixed dishes, and derivative products with the same alias. The original USDA description remains visible under the localized name for precise verification.
 
-The large OFF and USDA snapshots are emitted as separate lazy-loaded application chunks. The dashboard starts with the smaller curated catalogue; the extended snapshots load when the user opens the scanner or product search, then participate in local name matching and barcode lookup before any network fallback. Once requested, the service worker caches them for later offline use.
+The large OFF and USDA snapshots are emitted as separate lazy-loaded application chunks. The dashboard starts with the smaller curated catalogue; each extended snapshot loads only when a search, a barcode or a photo needs it (see [docs/catalog-browse.md](docs/catalog-browse.md)), then takes part in local matching before any network fallback. Once requested, the service worker caches them for later offline use.
 
 ```bash
 npm run update:off-ukraine
@@ -60,10 +60,10 @@ Build for production:
 npm run build
 ```
 
-Check lint rules:
+Run every check that has to pass before a release (lint, tests, product catalogue, build):
 
 ```bash
-npm run lint
+npm run check
 ```
 
 ## GitHub Pages

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check": "npm run lint && npm test && npm run check:products && npm run build",
     "check:products": "node scripts/check-product-catalog.mjs",
     "import:products": "node scripts/import-products.mjs",
     "lint": "eslint .",
