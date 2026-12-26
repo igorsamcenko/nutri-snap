@@ -282,3 +282,8 @@ button.search-food-item { width: 100%; text-align: left; color: inherit; }
 .settings-switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: #fff; border-radius: 50%; transition: transform .15s; }
 .settings-switch:checked { background: #047857; }
 .settings-switch:checked::before { transform: translateX(20px); }
+
+/* The quick catalogue is the default; a separate action reveals more variants. */
+.catalog-scope { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 2px 4px 12px; color: var(--ui-text); font-size: 13px; font-weight: 650; }
+.catalog-scope .btn-secondary { width: auto; min-height: 44px; padding: 8px 12px; margin: 0; }
+.catalog-extra-actions:not(:empty) { margin-top: 16px; }

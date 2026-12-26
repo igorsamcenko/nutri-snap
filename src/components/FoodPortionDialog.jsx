@@ -56,8 +56,8 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
           <input id="portion-grams" type="text" inputMode="decimal" autoComplete="off" value={weight} onChange={event => setWeight(event.target.value)} onFocus={event => event.target.select()} aria-invalid={!valid} aria-describedby={!valid ? 'portion-error' : 'portion-basis'} />
           <span>{unit}</span>
         </div>
-        <div className="portion-presets">{[...new Set([50, 100, 150, 200, Number(initialWeight || food.weight || 100)])].sort((a, b) => a - b).map(value => (
-          <button type="button" key={value} aria-pressed={grams === value} onClick={() => setWeight(String(value))}>{value} {unit}</button>
+        <div className="portion-presets">{[...new Set([50, 100, 150, 200, Number(initialWeight || food.weight || 100), ...(food.commonServingGrams > 0 ? [food.commonServingGrams] : [])])].sort((a, b) => a - b).map(value => (
+          <button type="button" key={value} aria-pressed={grams === value} onClick={() => setWeight(String(value))}>{value === food.commonServingGrams && !editing ? `1 шт. (${value} ${unit})` : `${value} ${unit}`}</button>
         ))}</div>
         {!valid && <p className="portion-error" id="portion-error">Вкажіть {unit==='мл'?'об’єм':'вагу'} від 1 до 5000 {unit}.</p>}
         <div className="portion-total" aria-live="polite" aria-atomic="true"><span>У вашій порції</span><strong>{valid ? nutrition[0] : '-'} <small>ккал</small></strong></div>

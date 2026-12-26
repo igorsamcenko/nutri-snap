@@ -64,11 +64,13 @@ import {
   PRODUCT_TYPES,
   inferProductType,
   normalizeProductSearchText,
-  productCatalog
+  productCatalog,
+  productCatalogVariants
 } from './data/products';
 import {
   loadExtendedProductCatalog,
   loadPackagedProductCatalog,
+  loadGenericProductCatalog,
   OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META,
   USDA_FOOD_DATA_SNAPSHOT_META
 } from './data/products/extendedCatalog';
@@ -99,9 +101,9 @@ import {
 } from './services/nutrition';
 import {
   findReliableFoodMatchByName,
-  getFoodSearchText,
   rankFoodSearchResults
 } from './utils/productSearch';
+import { buildBasicCatalog, browseFoodLabel, explicitBrandNames, matchesExplicitBrand, isCatalogBrowseSafe, matchesBrowseQuery } from './utils/catalogBrowse';
 import {
   createAiConfirmationDraft,
   scaleAiConfirmationDraftByWeight,
@@ -185,6 +187,8 @@ const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 const DEFAULT_OPENAI_PROXY_URL = import.meta.env.DEV ? '/api/openai/responses' : '';
 const MAX_LOCAL_SEARCH_RESULTS = 80;
+const MAX_BASIC_SEARCH_RESULTS = 20;
+const BASIC_PRODUCT_CATALOG = buildBasicCatalog(productCatalog);
 const MAX_SEARCH_SUGGESTIONS = 6;
 const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 const BarcodeScanner = React.lazy(() => import('./components/BarcodeScanner'));
@@ -374,6 +378,8 @@ export default function App() {
 
   // --- States for Database Search ---
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCatalogVariants, setShowCatalogVariants] = useState(false);
+  const [explicitExternalQuery, setExplicitExternalQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Усі');
   const [selectedProductType, setSelectedProductType] = useState(ALL_PRODUCT_TYPES);
   const [foodSortOption, setFoodSortOption] = useState('rank');
@@ -460,7 +466,7 @@ export default function App() {
 
   // --- Favorite Meals & Toast Notification States ---
   const [favorites, setFavorites] = useLocalStorageState('nutrisnap_favorites', []);
-  const normalizedFavorites = useMemo(() => normalizeFavoriteFoods(favorites), [favorites]);
+  const normalizedFavorites = useMemo(() => normalizeFavoriteFoods(favorites).map(food => ({ ...food, isSavedFavorite: true })), [favorites]);
 
   const [toast, setToast] = useState(null);
 
@@ -714,6 +720,7 @@ export default function App() {
     setBarcodeMealCategory(category);
     setSelectedSearchFood(null);
     setSearchQuery('');
+    setShowCatalogVariants(false);
     setSelectedCategoryFilter('Усі');
     setScannerMode('search');
     setPreviousTab(activeTab === 'scanner' ? 'dashboard' : activeTab);
@@ -925,61 +932,24 @@ export default function App() {
   };
 
   const selectSearchFood = (food) => {
+    if (!isCatalogBrowseSafe(food)) {
+      openCustomFoodForm({ name: food.name, weight: '100', notice: 'КБЖВ потребують звірки. Внесіть значення з етикетки.' });
+      return;
+    }
     const selectedFood = food.displayName
       ? { ...food, sourceName: food.sourceName || food.name, name: food.displayName }
       : food;
     setSelectedSearchFood(selectedFood);
-    setSearchFoodWeight(getPreferredFoodWeight(selectedFood, selectedFood?.weight));
+    setSearchFoodWeight(getPreferredFoodWeight(selectedFood, selectedFood?.commonServingGrams || selectedFood?.weight));
   };
 
+  // Photo lookup may need both sources, but it does not force them into the browse index.
   const ensureExtendedProductCatalog = async () => {
-    if (extendedProductCatalogRef.current.length > 0) {
-      return extendedProductCatalogRef.current;
-    }
-
-    setExtendedCatalogStatus('loading');
-    try {
-      const catalogBuild = await loadExtendedProductCatalog();
-      extendedProductCatalogRef.current = catalogBuild.products;
-      setExtendedProductCatalog(catalogBuild.products);
-      setExtendedCatalogStatus('ready');
-      return catalogBuild.products;
-    } catch (error) {
-      setExtendedCatalogStatus('error');
-      throw error;
-    }
+    if (extendedProductCatalogRef.current.some(f => f.source === 'openfoodfacts') && extendedProductCatalogRef.current.some(f => f.source?.startsWith('usda-'))) return extendedProductCatalogRef.current;
+    const catalogBuild = await loadExtendedProductCatalog();
+    extendedProductCatalogRef.current = catalogBuild.products;
+    return catalogBuild.products;
   };
-
-  // Великий каталог не затримує запуск застосунку й підвантажується після початку пошуку.
-  useEffect(() => {
-    if (activeTab !== 'scanner' || scannerMode !== 'search' || searchQuery.trim().length < 2) return;
-    if (extendedProductCatalogRef.current.length > 0) {
-      setExtendedProductCatalog(extendedProductCatalogRef.current);
-      setExtendedCatalogStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setExtendedCatalogStatus('loading');
-    const loadTimer = setTimeout(() => {
-      loadExtendedProductCatalog()
-        .then(catalogBuild => {
-          extendedProductCatalogRef.current = catalogBuild.products;
-          if (cancelled) return;
-          setExtendedProductCatalog(catalogBuild.products);
-          setExtendedCatalogStatus('ready');
-        })
-        .catch(error => {
-          console.error('Не вдалося завантажити розширений каталог:', error);
-          if (!cancelled) setExtendedCatalogStatus('error');
-        });
-    }, 750);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(loadTimer);
-    };
-  }, [activeTab, scannerMode, searchQuery]);
 
   // Захист від фантомних натискань (ghost click protection) при відкритті сканера або зміні режимів
   useEffect(() => {
@@ -1022,6 +992,10 @@ export default function App() {
     const cleanQuery = searchQuery.trim();
     externalSearchRequestIdRef.current += 1;
     setExternalSearchMessage('');
+    setExternalSearchFoods([]);
+    setAiSearchFoods([]);
+    aiSearchRequestIdRef.current += 1;
+    aiSearchInFlightKeyRef.current = '';
 
     if (activeTab !== 'scanner' || scannerMode !== 'search' || cleanQuery.length < 3) {
       aiSearchRequestIdRef.current += 1;
@@ -1308,27 +1282,26 @@ export default function App() {
       const providerStartedAt = getAiPerformanceNow();
       const result = await analyzeFoodWithCurrentProvider(imageDataBase64);
       logAiPerformance('provider + validation', providerStartedAt, { provider: scanMode });
-      let extendedFoods = extendedProductCatalogRef.current;
-      if (extendedFoods.length === 0) {
+      const personalCandidates = [
+        ...Object.values(customBarcodes).map(food => ({ ...food, isCustomBarcode: true })),
+        ...normalizedCustomFoods.map(food => ({ ...food, isCustom: true })),
+        ...learnedProducts.map(food => ({ ...food, isLearned: true }))
+      ];
+      const localCandidates = [...personalCandidates, ...BASIC_PRODUCT_CATALOG, ...productCatalog].filter(isCatalogBrowseSafe);
+      let localNutritionMatch = findReliableFoodMatchByName(result.name, localCandidates);
+      if (!localNutritionMatch) {
         try {
-          // A cold optional catalogue must not block an already analysed photo.
           let timer;
+          let extendedFoods;
           try {
             extendedFoods = await Promise.race([ensureExtendedProductCatalog(),
               new Promise(resolve => { timer = setTimeout(() => resolve([]), 1400); })]);
           } finally { clearTimeout(timer); }
+          localNutritionMatch = findReliableFoodMatchByName(result.name, [...localCandidates, ...extendedFoods.filter(isCatalogBrowseSafe)]);
         } catch (error) {
           console.warn('Розширений каталог недоступний для локального зіставлення:', error);
         }
       }
-      const localNutritionMatch = findReliableFoodMatchByName(result.name, [
-        ...Object.values(customBarcodes).map(food => ({ ...food, isCustomBarcode: true })),
-        ...normalizedCustomFoods.map(food => ({ ...food, isCustom: true })),
-        ...learnedProducts.map(food => ({ ...food, isLearned: true })),
-        ...productCatalog,
-        ...extendedFoods,
-        ...mockFoods
-      ]);
 
       const localMatchPer100g = localNutritionMatch ? normalizeFoodItem(localNutritionMatch).per100g : null;
       const scanData = localNutritionMatch && localMatchPer100g ? {
@@ -1352,6 +1325,7 @@ export default function App() {
         const fallbackSearchName = String(result?.name || scanData?.name || '').trim();
         if (fallbackSearchName) {
           setSearchQuery(fallbackSearchName);
+          setShowCatalogVariants(false);
           setSelectedCategoryFilter('Усі');
           setScannerMode('search');
           setCameraRequested(false);
@@ -2405,6 +2379,7 @@ export default function App() {
     }
     setSelectedSearchFood(null);
     setSearchQuery('');
+    setShowCatalogVariants(false);
     setSearchMealCategory(category);
     setPreselectedCategory(stayOpen ? category : null);
     showToast('«' + food.name + '» додано · ' + category, 'success', {
@@ -2419,6 +2394,7 @@ export default function App() {
     if (cleanQuery.length < 3 || isSearchingExternal) return;
 
     const cacheKey = normalizeSearchText(cleanQuery);
+    setExplicitExternalQuery(cacheKey);
     const cachedExternal = externalSearchCacheRef.current.get(cacheKey);
     if (cachedExternal && Date.now() - cachedExternal.cachedAt < SEARCH_CACHE_TTL_MS) {
       setExternalSearchFoods(cachedExternal.results);
@@ -2530,8 +2506,8 @@ export default function App() {
     }
   };
 
-  // Об'єднана база продуктів: learned + вбудовані + користувацькі без штрих-коду + користувацькі зі штрих-кодом
-  const combinedFoods = useMemo(() => deduplicateFoods([
+  // Personal history is not changed by the catalogue projection.
+  const personalFoods = useMemo(() => deduplicateFoods([
     ...learnedProducts.map(f => ({
       ...f,
       isLearned: true,
@@ -2554,33 +2530,63 @@ export default function App() {
       brand: f.brand || "Штрих-код",
       icon: "🏷️"
     })),
-    ...productCatalog,
-    ...extendedProductCatalog,
-    ...mockFoods
-  ]), [learnedProducts, normalizedCustomFoods, customBarcodes, extendedProductCatalog]);
-
+  ]), [learnedProducts, normalizedCustomFoods, customBarcodes]);
+  const combinedFoods = useMemo(() => deduplicateFoods([
+    ...personalFoods, ...productCatalogVariants.filter(isCatalogBrowseSafe),
+    ...extendedProductCatalog.filter(isCatalogBrowseSafe).map(browseFoodLabel),
+    ...mockFoods.filter(isCatalogBrowseSafe).map(food => ({ ...food, warning: 'Демонстраційне значення, перевірте етикетку.', sourceLabel: 'Демо · оцінка', dataQuality: 'estimate' }))
+  ]), [personalFoods, extendedProductCatalog]);
+  const basicFoods = useMemo(() => deduplicateFoods([...personalFoods, ...BASIC_PRODUCT_CATALOG]), [personalFoods]);
   const recentFoods = useMemo(() => getRecentFoods(normalizedMeals, selectedDate), [normalizedMeals, selectedDate]);
-  const searchLibrary = useMemo(() => {
-    if (selectedCategoryFilter === 'Недавні') return recentFoods;
-    if (selectedCategoryFilter === 'Обрані') return normalizedFavorites;
-    return combinedFoods;
-  }, [combinedFoods, recentFoods, normalizedFavorites, selectedCategoryFilter]);
-
-  const indexedCombinedFoods = useMemo(() => (
-    searchLibrary.map((food, index) => {
-      const typedFood = { ...food, productType: inferProductType(food) };
-      const indexedFood = {
-        ...typedFood,
-        catalogOrder: index
-      };
-      indexedFood.searchIndexText = getFoodSearchText(indexedFood);
-      return indexedFood;
-    })
-  ), [searchLibrary]);
-
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const normalizedSearchQuery = useMemo(() => normalizeSearchText(deferredSearchQuery), [deferredSearchQuery]);
   const searchTokens = useMemo(() => normalizedSearchQuery.split(/\s+/).filter(Boolean), [normalizedSearchQuery]);
+  const scopedPrivateSearch = ['Недавні','Обрані','Моя база','Часті'].includes(selectedCategoryFilter);
+  const brandNames = useMemo(() => explicitBrandNames(deferredSearchQuery, [...productCatalogVariants, ...mockFoods]), [deferredSearchQuery]);
+  const brandSearch = brandNames.length > 0;
+  // Explicit cultivar/product names should select the exact local record, not the generic alias.
+  const specificVariantSearch = normalizedSearchQuery.includes(' ') && !normalizedSearchQuery.endsWith(' 1 шт') && !basicFoods.some(food=>normalizeSearchText(food.name) === normalizedSearchQuery) && productCatalogVariants.some(food=>normalizeSearchText(food.name) === normalizedSearchQuery);
+  const hasBasicMatch = useMemo(() => deferredSearchQuery.trim().length < 2 || basicFoods.some(food => matchesBrowseQuery(food, deferredSearchQuery) && (selectedProductType === ALL_PRODUCT_TYPES || food.productType === selectedProductType)), [basicFoods, deferredSearchQuery, selectedProductType]);
+  const expandedBrowse = !scopedPrivateSearch && (showCatalogVariants || brandSearch || specificVariantSearch || selectedCategoryFilter === 'Супермаркети' || !hasBasicMatch);
+  const hasPackaged = extendedProductCatalog.some(food => food.source === 'openfoodfacts');
+  const hasGeneric = extendedProductCatalog.some(food => food.source?.startsWith('usda-'));
+  const expandedScopeFoods = useMemo(() => expandedBrowse ? combinedFoods.filter(food => !(brandSearch || selectedCategoryFilter === 'Супермаркети') || !food.source?.startsWith('usda-')) : [], [combinedFoods, expandedBrowse, brandSearch, selectedCategoryFilter]);
+  const hasExpandedLocalMatch = useMemo(() => expandedBrowse && expandedScopeFoods.some(food => matchesBrowseQuery(food, deferredSearchQuery) && (selectedProductType === ALL_PRODUCT_TYPES || food.productType === selectedProductType)), [expandedBrowse, expandedScopeFoods, deferredSearchQuery, selectedProductType]);
+  const wantPackaged = expandedBrowse && deferredSearchQuery.trim().length >= 2 && (showCatalogVariants || brandSearch || selectedCategoryFilter === 'Супермаркети' || !hasExpandedLocalMatch);
+  const wantGeneric = expandedBrowse && deferredSearchQuery.trim().length >= 2 && selectedCategoryFilter !== 'Супермаркети' && !brandSearch && (showCatalogVariants || (hasPackaged && !hasExpandedLocalMatch));
+  useEffect(() => {
+    if (activeTab !== 'scanner' || scannerMode !== 'search') return;
+    const jobs = [];
+    if (wantPackaged && !hasPackaged) jobs.push(loadPackagedProductCatalog);
+    if (wantGeneric && !hasGeneric) jobs.push(loadGenericProductCatalog);
+    if (!jobs.length) { setExtendedCatalogStatus('idle'); return; }
+    let cancelled = false;
+    setExtendedCatalogStatus('loading');
+    const timer = setTimeout(() => {
+      Promise.all(jobs.map(load => load())).then(results => {
+        if (cancelled) return;
+        const rows = results.flatMap(result => result.products);
+        extendedProductCatalogRef.current = deduplicateFoods([...extendedProductCatalogRef.current, ...rows]);
+        setExtendedProductCatalog(current => deduplicateFoods([...current, ...rows]));
+        setExtendedCatalogStatus('ready');
+      }).catch(error => {
+        console.warn('Розширений каталог недоступний:', error);
+        if (!cancelled) setExtendedCatalogStatus('error');
+      });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [activeTab, scannerMode, wantPackaged, wantGeneric, hasPackaged, hasGeneric]);
+  const searchLibrary = useMemo(() => {
+    if (selectedCategoryFilter === 'Недавні') return recentFoods;
+    if (selectedCategoryFilter === 'Обрані') return normalizedFavorites;
+    if (selectedCategoryFilter === 'Моя база') return personalFoods;
+    if (selectedCategoryFilter === 'Часті') return deduplicateFoods([...recentFoods, ...combinedFoods]);
+    return expandedBrowse ? expandedScopeFoods : basicFoods;
+  }, [combinedFoods, basicFoods, personalFoods, recentFoods, normalizedFavorites, selectedCategoryFilter, expandedBrowse, expandedScopeFoods]);
+  const indexedCombinedFoods = useMemo(() => searchLibrary.map((food,index) => ({
+    ...food, productType: inferProductType(food), catalogOrder: index
+  })), [searchLibrary]);
+
   const favoriteNameSet = useMemo(() => new Set(normalizedFavorites.map(fav => normalizeSearchText(fav.name))), [normalizedFavorites]);
   const mealUsageStats = useMemo(
     () => getUsageStats(normalizedMeals, { normalizeKey: normalizeSearchText }),
@@ -2600,6 +2606,7 @@ export default function App() {
     if (food.isCustom || food.isCustomBarcode || food.isLearned || food.source === 'manual' || food.dataQuality === 'manual') score += 100000;
     if (favoriteNameSet.has(normalizedName)) score += 600;
     if (usage > 0) score += Math.min(usage, 30) * 450;
+    if (food.isBrowseCanonical) score += 12000;
     if (food.source === 'ua-core') score += 120;
     if (food.source === 'ua-seed') score += 60;
     score += Number(food.searchPriority) || 0;
@@ -2612,9 +2619,9 @@ export default function App() {
     if (searchTokens.length === 0) return indexedCombinedFoods;
 
     return indexedCombinedFoods.filter(food => (
-      searchTokens.every(token => food.searchIndexText.includes(token))
+      matchesBrowseQuery(food, deferredSearchQuery) && (!brandSearch || scopedPrivateSearch || matchesExplicitBrand(food, brandNames))
     ));
-  }, [indexedCombinedFoods, normalizedSearchQuery, searchTokens]);
+  }, [indexedCombinedFoods, normalizedSearchQuery, searchTokens, deferredSearchQuery, brandSearch, brandNames, scopedPrivateSearch]);
 
   const rankedSearchFoods = useMemo(() => {
     if (
@@ -2703,16 +2710,16 @@ export default function App() {
       filteredFoods.sort((a, b) => getFoodUsageCount(b) - getFoodUsageCount(a));
     }
 
-    return filteredFoods.slice(0, MAX_LOCAL_SEARCH_RESULTS);
+    return filteredFoods.slice(0, expandedBrowse || scopedPrivateSearch ? MAX_LOCAL_SEARCH_RESULTS : MAX_BASIC_SEARCH_RESULTS);
   }, [
     foodSortOption,
     getFoodUsageCount,
     rankedSearchFoods,
     selectedCategoryFilter,
-    selectedProductType
+    selectedProductType, expandedBrowse, scopedPrivateSearch
   ]);
 
-  const filteredExternalSearchFoods = useMemo(() => externalSearchFoods.map(food => ({
+  const filteredExternalSearchFoods = useMemo(() => (expandedBrowse || (explicitExternalQuery && explicitExternalQuery === normalizedSearchQuery) ? externalSearchFoods : []).filter(isCatalogBrowseSafe).map(food => ({
     ...food,
     productType: inferProductType(food)
   })).filter(food => {
@@ -2720,7 +2727,7 @@ export default function App() {
     if (selectedCategoryFilter === 'Усі') return true;
     if (selectedCategoryFilter === 'Супермаркети') return true;
     return false;
-  }), [externalSearchFoods, selectedCategoryFilter, selectedProductType]);
+  }), [externalSearchFoods, selectedCategoryFilter, selectedProductType, expandedBrowse, explicitExternalQuery, normalizedSearchQuery]);
 
   const filteredAiSearchFoods = useMemo(() => aiSearchFoods.map(food => ({
     ...food,
@@ -2743,10 +2750,8 @@ export default function App() {
       acc[source] = (acc[source] || 0) + 1;
       return acc;
     }, {});
-    if (extendedProductCatalog.length === 0) {
-      sourceCounts['Open Food Facts · Україна'] = OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META.count;
-      sourceCounts['USDA FoodData Central'] = USDA_FOOD_DATA_SNAPSHOT_META.count;
-    }
+    if (!extendedProductCatalog.some(food => food.source === 'openfoodfacts')) sourceCounts['Open Food Facts · Україна'] = OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META.count;
+    if (!extendedProductCatalog.some(food => food.source?.startsWith('usda-'))) sourceCounts['USDA FoodData Central'] = USDA_FOOD_DATA_SNAPSHOT_META.count;
 
     const verifiedCustomFoods = customFoods.filter(hasCompleteNutritionValues).length;
     const verifiedBarcodes = Object.values(customBarcodes).filter(hasCompleteNutritionValues).length;
@@ -4612,12 +4617,12 @@ export default function App() {
 
             {scannerMode === 'search' && (
               <div className="search-db-container">
-                {extendedCatalogStatus === 'loading' && (
+                {expandedBrowse && extendedCatalogStatus === 'loading' && (
                   <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: 'var(--text-dark-muted)' }}>
                     Завантажуємо розширену локальну базу продуктів...
                   </div>
                 )}
-                {extendedCatalogStatus === 'error' && (
+                {expandedBrowse && extendedCatalogStatus === 'error' && (
                   <div role="status" style={{ marginBottom: '12px', fontSize: '12px', color: '#f59e0b' }}>
                     Розширена база тимчасово недоступна. Основний каталог і пошук у мережі працюють.
                   </div>
@@ -4632,6 +4637,8 @@ export default function App() {
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
+                      setShowCatalogVariants(false);
+                      setExplicitExternalQuery('');
                       setShowSuggestions(true);
                     }}
                     onFocus={() => setShowSuggestions(true)}
@@ -4644,7 +4651,7 @@ export default function App() {
                     }}
                   />
 
-                  {/* Autocomplete Suggestions Dropdown */}
+                {/* Autocomplete Suggestions Dropdown */}
                   {(() => {
                     if (searchSuggestions.length === 0) return null;
 
@@ -4703,7 +4710,7 @@ export default function App() {
 
                 <div className="ns-recipes">
                   <button
-                    className="btn-primary"
+                    className="btn-secondary"
                     style={{ flex: 1, padding: '10px 14px', borderRadius: '12px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                     onClick={() => {
                       setCustomFoodName('');
@@ -4732,88 +4739,6 @@ export default function App() {
                       </button>
                     ))}
                   </section>
-                )}
-
-                {searchQuery.trim().length >= 3 && ['Усі', 'Супермаркети'].includes(selectedCategoryFilter) && (
-                  <div style={{ padding: '0 16px 10px' }}>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={() => triggerExternalProductSearch(searchQuery)}
-                      disabled={isSearchingExternal}
-                      style={{
-                        width: '100%',
-                        padding: '12px',
-                        borderRadius: '14px',
-                        background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
-                        border: 'none',
-                        color: 'white',
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)'
-                      }}
-                    >
-                      {isSearchingExternal ? (
-                        <>
-                          <RefreshCw className="spin" size={16} />
-                          <span>Шукаємо продукти...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Database size={16} />
-                          <span>Знайти у великій базі продуктів</span>
-                        </>
-                      )}
-                    </button>
-                    <div style={{ marginTop: '6px', color: '#94a3b8', fontSize: '11px', textAlign: 'center' }}>
-                      Open Food Facts · знайдені товари збережуться на цьому пристрої
-                    </div>
-                    {externalSearchMessage && (
-                      <div role="status" style={{ marginTop: '6px', color: '#94a3b8', fontSize: '11px', textAlign: 'center' }}>
-                        {externalSearchMessage}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* AI Smart Search Button */}
-                {searchQuery.trim().length >= 2 && (
-                  <div style={{ padding: '0 16px 12px' }}>
-                    <button
-                      className="btn-primary"
-                      onClick={() => triggerAISmartSearch(searchQuery)}
-                      disabled={isSearchingAI}
-                      style={{
-                        width: '100%',
-                        padding: '12px',
-                        borderRadius: '14px',
-                        background: 'linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%)',
-                        border: 'none',
-                        color: 'white',
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 4px 12px rgba(139, 92, 246, 0.2)'
-                      }}
-                    >
-                      {isSearchingAI ? (
-                        <>
-                          <RefreshCw className="spin" size={16} />
-                          <span>ШІ генерує найкращі варіанти...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles size={16} />
-                          <span>🔮 Знайти сорти та варіанти через ШІ</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
                 )}
 
                 {/* Filter Chips */}
@@ -4877,6 +4802,13 @@ export default function App() {
                 </div>
 
                 </details>
+                {!scopedPrivateSearch && searchQuery.trim().length >= 2 && selectedCategoryFilter !== 'Супермаркети' && (
+                  <div className="catalog-scope">
+                    <span>{expandedBrowse ? 'Розширений пошук' : 'Основні продукти'}</span>
+                    {!brandSearch && hasBasicMatch && <button type="button" className="btn-secondary" aria-pressed={showCatalogVariants} onClick={() => setShowCatalogVariants(value => !value)}>{showCatalogVariants ? 'Лише основні' : 'Показати всі варіанти'}</button>}
+                    {!hasBasicMatch && !showCatalogVariants && <button type="button" className="btn-secondary" onClick={() => setShowCatalogVariants(true)}>Шукати в усіх джерелах</button>}
+                  </div>
+                )}
                 {/* Results List */}
                 <div className="search-results-list">
                   {isSearchingExternal && (
@@ -4942,7 +4874,7 @@ export default function App() {
                                 {getFoodDisplayName(food)}
                               </span>
                               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {food.displayName ? `${food.name} • ` : ''}{food.productType} • {shouldShowBrandPrefix(food, !!food.supermarket) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
+                                {food.displayName ? `${food.name} • ` : ''}{food.productType} • {!food.isBrowseCanonical && shouldShowBrandPrefix(food, !!food.supermarket) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
                               </span>
                             </span>
                             </button>
@@ -4969,7 +4901,7 @@ export default function App() {
                               {food.supermarket ? (
                                 <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket}</span>
                               ) : food.brand ? (
-                                <span className="search-brand-badge">{food.brand}</span>
+                                <span className="search-brand-badge">{food.dataQuality === 'estimate' && !food.source ? `${food.brand} · Демо` : food.isBrowseCanonical && food.variantCount > 1 ? `Типове · ${food.variantCount} вар.` : food.brand}</span>
                               ) : null}
                             </div>
                           </div>
@@ -5035,7 +4967,88 @@ export default function App() {
                     </>
                   )}
                 </div>
+                <div className="catalog-extra-actions">
+                {searchQuery.trim().length >= 3 && ['Усі', 'Супермаркети'].includes(selectedCategoryFilter) && (
+                  <div style={{ padding: '0 16px 10px' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => triggerExternalProductSearch(searchQuery)}
+                      disabled={isSearchingExternal}
+                      style={{
+                        width: '100%',
+                        padding: '12px',
+                        borderRadius: '14px',
+                        background: 'var(--ui-raised)',
+                        color: 'var(--ui-text)',
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        boxShadow: 'none'
+                      }}
+                    >
+                      {isSearchingExternal ? (
+                        <>
+                          <RefreshCw className="spin" size={16} />
+                          <span>Шукаємо продукти...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Database size={16} />
+                          <span>Знайти у великій базі продуктів</span>
+                        </>
+                      )}
+                    </button>
+                    <div style={{ marginTop: '6px', color: '#94a3b8', fontSize: '11px', textAlign: 'center' }}>
+                      Open Food Facts · знайдені товари збережуться на цьому пристрої
+                    </div>
+                    {externalSearchMessage && (
+                      <div role="status" style={{ marginTop: '6px', color: '#94a3b8', fontSize: '11px', textAlign: 'center' }}>
+                        {externalSearchMessage}
+                      </div>
+                    )}
+                  </div>
+                )}
 
+                {/* AI Smart Search Button */}
+                {searchQuery.trim().length >= 2 && (
+                  <div style={{ padding: '0 16px 12px' }}>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => triggerAISmartSearch(searchQuery)}
+                      disabled={isSearchingAI}
+                      style={{
+                        width: '100%',
+                        padding: '12px',
+                        borderRadius: '14px',
+                        background: 'var(--ui-raised)',
+                        color: 'var(--ui-text)',
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        boxShadow: 'none'
+                      }}
+                    >
+                      {isSearchingAI ? (
+                        <>
+                          <RefreshCw className="spin" size={16} />
+                          <span>ШІ генерує найкращі варіанти...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={16} />
+                          <span>🔮 Знайти сорти та варіанти через ШІ</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                </div>
               </div>
             )}
 

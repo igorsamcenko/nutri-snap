@@ -2,6 +2,6 @@
 export const OPEN_FOOD_FACTS_UKRAINE_SNAPSHOT_META = {
   date: '2026-09-14',
   count: 2906,
-  combinedCount: 3381,
+  combinedCount: 3388,
   sourceUrl: 'https://world.openfoodfacts.org/'
 };

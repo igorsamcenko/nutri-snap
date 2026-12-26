@@ -305,12 +305,29 @@ export function collapseTypicalValueDuplicates(products = []) {
     groups.get(key).push(index);
   });
 
+  // A common name is not sufficient when exact-nutrition groups disagree substantially.
+  const byNameAndState = new Map();
+  groups.forEach(indexes => {
+    const product = products[indexes[0]];
+    const key = [normalizeProductSearchText(product.name), product.preparationState].join('|');
+    if (!byNameAndState.has(key)) byNameAndState.set(key, []);
+    byNameAndState.get(key).push(product);
+  });
+  const conflicting = new Set();
+  byNameAndState.forEach((members, key) => {
+    if (REQUIRED_NUTRITION_FIELDS.some(field => {
+      const values = members.map(member => Number(member.per100g[field]));
+      return Math.max(...values) - Math.min(...values) > (field === 'calories' ? 6 : 0.5);
+    })) conflicting.add(key);
+  });
   const collapsedIndexes = new Map();
   let removedCount = 0;
   let groupCount = 0;
 
   groups.forEach(indexes => {
     if (indexes.length < 2) return;
+    const sample = products[indexes[0]];
+    if (conflicting.has([normalizeProductSearchText(sample.name), sample.preparationState].join('|'))) return;
     groupCount += 1;
     removedCount += indexes.length - 1;
     const members = indexes.map(index => products[index]);

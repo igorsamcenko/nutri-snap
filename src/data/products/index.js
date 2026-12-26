@@ -21,6 +21,8 @@ const catalogBuild = buildProductCatalog(rawProductCatalog);
 const typicalValuesBuild = collapseTypicalValueDuplicates(catalogBuild.products);
 
 export const productCatalog = typicalValuesBuild.products;
+// Full normalized local records remain available only in expanded/brand search.
+export const productCatalogVariants = catalogBuild.products;
 export const catalogDiagnostics = {
   ...catalogBuild.diagnostics,
   outputCount: typicalValuesBuild.products.length,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildProductCatalog,
+  collapseTypicalValueDuplicates,
   inferPreparationState,
   normalizeCatalogProduct,
   normalizeProductAliases,
@@ -99,5 +100,16 @@ describe('catalog quality pipeline', () => {
     expect(result.products).toHaveLength(1);
     expect(result.products[0]).toMatchObject({ id: 'food-2', barcode: '4820000000001' });
     expect(result.products[0].aliases).toContain('рис готовий');
+  });
+  it('does not collapse equal names whose nutrition groups strongly disagree', () => {
+    const items = [
+      { id:'a', brand:'A', calories:40, protein:3, fat:1, carbs:5 },
+      { id:'b', brand:'B', calories:40, protein:3, fat:1, carbs:5 },
+      { id:'c', brand:'C', calories:120, protein:4, fat:7, carbs:9 },
+      { id:'d', brand:'D', calories:120, protein:4, fat:7, carbs:9 }
+    ].map(row=>normalizeCatalogProduct(makeProduct({name:'Продукт',...row})));
+    const result = collapseTypicalValueDuplicates(items);
+    expect(result.products.length).toBe(4);
+    expect(result.removedCount).toBe(0);
   });
 });
