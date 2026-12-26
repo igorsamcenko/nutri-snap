@@ -195,12 +195,12 @@ describe('manual nutrition targets', () => {
   });
 
   it('switches a manual profile to automatic targets when weight recalculation is confirmed', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<App />);
     openProfile();
 
     fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80' } });
     fireEvent.click(screen.getByRole('button', { name: 'Записати на сьогодні' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Перерахувати', exact: true }));
 
     await waitFor(() => {
       const saved = JSON.parse(localStorage.getItem('nutrisnap_profile'));
@@ -212,13 +212,13 @@ describe('manual nutrition targets', () => {
 });
 
 it('keeps the chosen targets across reload after declining a weight recalculation', () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(<App />);
   openProfile();
   fireEvent.click(screen.getByRole('button', { name: 'Розрахувати цілі за профілем' }));
   const before = JSON.parse(localStorage.getItem('nutrisnap_profile')).targetCalories;
   fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80,5' } });
   fireEvent.click(screen.getByText('Записати на сьогодні'));
+  fireEvent.click(screen.getByRole('button', { name: 'Залишити цілі' }));
   cleanup();
   render(<App />);
   expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toMatchObject({ weight: 80.5, targetCalories: before });
@@ -230,4 +230,38 @@ it('does not allocate more energy than the automatic target', () => {
   const p = JSON.parse(localStorage.getItem('nutrisnap_profile'));
   expect(Math.abs(4 * (p.targetProtein + p.targetCarbs) + 9 * p.targetFat - p.targetCalories)).toBeLessThanOrEqual(2);
   expect(p.targetCarbs).toBeGreaterThan(0);
+});
+
+it('keeps invalid profile drafts visible without committing a negative, empty or out-of-range value', () => {
+  render(<App />);
+  openProfile();
+  const weight = screen.getByLabelText('Вага профілю, кг');
+  const height = screen.getByLabelText('Зріст профілю, см');
+  const age = screen.getByLabelText('Вік профілю');
+  const before = JSON.parse(localStorage.getItem('nutrisnap_profile'));
+  for (const [field, value] of [[weight, '-75'], [height, '50'], [age, '5'], [age, '30.5'], [age, '']]) {
+    fireEvent.change(field, { target: { value } });
+    expect(field.value).toBe(value);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  }
+  expect(JSON.parse(localStorage.getItem('nutrisnap_profile'))).toEqual(before);
+  expect(screen.getByRole('button', { name: 'Розрахувати цілі за профілем' }).disabled).toBe(true);
+  fireEvent.change(weight, { target: { value: '80' } });
+  fireEvent.change(height, { target: { value: '180' } });
+  fireEvent.change(age, { target: { value: '35' } });
+  const after = JSON.parse(localStorage.getItem('nutrisnap_profile'));
+  expect(after).toMatchObject({ weight: '80', height: '180', age: '35', targetsMode: 'manual', targetCalories: before.targetCalories });
+  expect(screen.getByRole('button', { name: 'Розрахувати цілі за профілем' }).disabled).toBe(false);
+});
+
+it('rejects a negative weight journal entry and does not ask for confirmation', () => {
+  render(<App />);
+  openProfile();
+  const field = screen.getByLabelText('Вага для запису, кг');
+  fireEvent.change(field, { target: { value: '-75' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записати на сьогодні' }));
+  expect(field.value).toBe('-75');
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(JSON.parse(localStorage.getItem('nutrisnap_weight_log') || '{}')).toEqual({});
 });

@@ -9,6 +9,7 @@ export default function NumberInput({
   value,
   onValueChange,
   allowDecimal = true,
+  preserveInvalid = false,
   keepValueWhenEmpty = false,
   onFocus,
   onBlur,
@@ -28,7 +29,8 @@ export default function NumberInput({
   }
 
   const handleChange = event => {
-    const next = sanitizeNumericDraft(event.target.value, { allowDecimal, previous: draft });
+    const raw = event.target.value.replace(/,/g, '.');
+    const next = preserveInvalid && !/^\d*(?:\.\d*)?$/.test(raw) ? raw : preserveInvalid && !allowDecimal && raw.includes('.') ? raw : sanitizeNumericDraft(raw, { allowDecimal, previous: draft });
     setDraft(next);
     if (next === '' && keepValueWhenEmpty) return;
     onValueChange?.(next);

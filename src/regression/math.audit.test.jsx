@@ -156,6 +156,7 @@ describe('profile targets (planner defaults with Mifflin-St Jeor)', () => {
     fireEvent.change(screen.getByLabelText('Рівень активності'), { target: { value: 'moderate' } });
     fireEvent.change(screen.getByLabelText('Вага для запису, кг'), { target: { value: '80.5' } });
     fireEvent.click(screen.getByText(/Записати/));
+    fireEvent.click(screen.getByRole('button', { name: 'Перерахувати', exact: true }));
     expect(readJSON('nutrisnap_weight_log')[dayOffset(0)]).toBe(80.5);
     expect(readJSON('nutrisnap_profile').targetProtein).toBe(134); // 1.8 * 74.3125 (adjusted weight)
   });

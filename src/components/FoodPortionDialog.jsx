@@ -41,6 +41,7 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
   return (
     <dialog className="food-portion-dialog" ref={dialogRef} aria-labelledby="portion-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <form className="portion-form" onSubmit={event => { event.preventDefault(); save(false); }}>
+        <div className="portion-scroll">
         <div className="portion-heading">
           <div><p>{editing ? 'Редагування запису' : 'Додати до щоденника'}</p><h2 id="portion-title">{food.name}</h2>{food.brand && <span>{food.brand}</span>}</div>
           <button type="button" className="portion-icon-button" onClick={onClose} aria-label="Закрити порцію"><X size={22} /></button>
@@ -67,6 +68,7 @@ export default function FoodPortionDialog({ food, initialWeight, initialCategory
         <div className="portion-secondary-actions">
           {onFavorite && <button type="button" onClick={onFavorite} aria-pressed={favorite}><Star size={18} fill={favorite ? 'currentColor' : 'none'} />{favorite ? 'В обраному' : 'В обране'}</button>}
           {onEdit && <button type="button" onClick={onEdit}><Pencil size={18} /> Змінити продукт</button>}
+        </div>
         </div>
         <div className="portion-footer">
           <button type="submit" className="daily-add" disabled={!valid}><Check size={20} />{editing ? 'Зберегти зміни' : 'Додати й завершити'}</button>

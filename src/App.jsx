@@ -1,11 +1,12 @@
 import Remaining from './components/Remaining';
+import AccessibleModal from './components/AccessibleModal';
 import Recipe from './components/Recipe';
 import {DayReview, Report} from './components/Review';
 import { targetsFor } from './utils/targets';
 import { Apple, Coffee, Soup, MoonStar, Sunrise, ClipboardList } from 'lucide-react';
 import Plan from './components/Plan';
 import { plannedDay, restoreJournal } from './utils/menu';
-import { automatic, emptyProfile, restoreProfile, hasTargets } from './utils/targets';
+import { automatic, emptyProfile, restoreProfile, hasTargets, validateProfileNumber } from './utils/targets';
 import React, { Suspense, useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { 
   LayoutDashboard, 
@@ -424,6 +425,15 @@ export default function App() {
     }
   });
   const [weightInput, setWeightInput] = useState(profile.weight || '');
+  const [profileNumberDrafts, setProfileNumberDrafts] = useState({});
+  const [weightConfirmation, setWeightConfirmation] = useState(null);
+  const [weightError, setWeightError] = useState('');
+  const profileNumberErrors = Object.fromEntries(['weight', 'height', 'age'].map(key => {
+    const draft = profileNumberDrafts[key];
+    const saved = profile[key];
+    return [key, draft !== undefined || (saved !== '' && saved != null) ? validateProfileNumber(key, draft ?? saved) : ''];
+  }));
+  const invalidProfileDraft = Object.values(profileNumberErrors).some(Boolean);
 
   useEffect(() => {
     setWeightInput(profile.weight || '');
@@ -1807,7 +1817,9 @@ export default function App() {
 
   const handleBarcodeScannerFallback = () => {
     setIsBarcodeLiveScannerOpen(false);
-    setCameraRequested(true);
+    stopCamera();
+    setCameraRequested(false);
+    setScannerMode('barcode');
     setCameraError(null);
   };
 
@@ -2144,6 +2156,22 @@ export default function App() {
       setBarcodeLoading(false);
     }
   };
+
+  const renderManualBarcodeForm = () => (
+    <div className="manual-barcode-entry">
+      <label htmlFor="manual-barcode-input">Введіть штрих-код вручну</label>
+      <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper">
+        <input id="manual-barcode-input" type="tel" inputMode="numeric" autoComplete="off"
+          className="barcode-input" placeholder="Штрих-код (EAN) вручну"
+          value={barcodeInput} onChange={event => setBarcodeInput(event.target.value.replace(/\D/g, ''))}
+          maxLength={15} aria-invalid={!!barcodeError} aria-describedby={barcodeError ? 'manual-barcode-error' : undefined} />
+        <button type="submit" className="btn-primary" disabled={barcodeLoading}>
+          {barcodeLoading ? <RefreshCw className="spin" size={18} /> : 'Пошук'}
+        </button>
+      </form>
+      {barcodeError && <p id="manual-barcode-error" className="field-error" role="alert">{barcodeError}</p>}
+    </div>
+  );
 
   // Обробник ручної зміни білків, жирів та вуглеводів для штрих-коду
   const handleBarcodeMacroChange = (macro, value) => {
@@ -2948,8 +2976,8 @@ export default function App() {
       }
 
       const automaticTargets = automatic(updated);
-      if (!automaticTargets) return updated.targetsMode === 'manual' ? updated : {
-        ...updated, targetCalories: '', targetProtein: '', targetFat: '', targetCarbs: '', targetWater: ''
+      if (!automaticTargets) return updated.targetsMode === 'manual' ? { ...updated, bmr: '', tdee: '' } : {
+        ...updated, bmr: '', tdee: '', targetFiber: '', targetCalories: '', targetProtein: '', targetFat: '', targetCarbs: '', targetWater: ''
       };
       if (updated.targetsMode === 'manual') {
         return {
@@ -2961,6 +2989,19 @@ export default function App() {
       }
       return { ...updated, ...automaticTargets };
     });
+  };
+
+  const handleProfileNumberChange = (key, draft) => {
+    if (validateProfileNumber(key, draft)) {
+      setProfileNumberDrafts(current => ({ ...current, [key]: draft }));
+      return;
+    }
+    setProfileNumberDrafts(current => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    handleProfileChange(key, draft);
   };
 
   const manualMacroCheck = calculateCarbsFromRemainder({
@@ -2977,7 +3018,7 @@ export default function App() {
   };
 
   const handleUseAutomaticTargets = () => {
-    const targets = automatic(profile);
+    const targets = invalidProfileDraft ? null : automatic(profile);
     if (!targets) return showToast('Немає розрахунку для цих даних. Перевір вік, вагу, зріст, активність і ціль.', 'error');
     const next = { ...profile, ...targets };
     if (!safeSetItem('nutrisnap_profile', JSON.stringify(next))) return;
@@ -2985,26 +3026,36 @@ export default function App() {
     showToast("Цілі перераховано за даними профілю", "success");
   };
 
-  const handleRecordWeight = () => {
-    const weightNum = parseFloat(weightInput);
-    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 500) {
-      showToast("Будь ласка, введіть коректне значення ваги", "error");
-      return;
-    }
+  const commitRecordedWeight = (weightNum, recalc) => {
     const today = getTodayString();
     const updated = { ...profile, weight: weightNum };
     const targets = automatic(updated);
-    const recalc = targets && window.confirm(`Перерахувати цілі для ${weightNum} кг? Нова ціль — ${targets.targetCalories} ккал. Якщо відмовишся, залишимо попередні цілі.`);
-    const next = recalc ? { ...updated, ...targets } :
+    const next = recalc && targets ? { ...updated, ...targets } :
       { ...updated, targetsMode: hasTargets(profile) ? 'manual' : profile.targetsMode };
     let log;
     try {
-      log = { ...JSON.parse(localStorage.getItem('nutrisnap_weight_log')||'{}'), [today]:weightNum };
+      log = { ...JSON.parse(localStorage.getItem('nutrisnap_weight_log')||'{}'), [today]: weightNum };
     } catch { return showToast('Не вдалося прочитати журнал ваги.', 'error'); }
     if (!safeSetItemsAtomic([['nutrisnap_weight_log', JSON.stringify(log)], ['nutrisnap_profile', JSON.stringify(next)]])) return;
     syncWeightLog(log);
     setProfile(next);
+    setProfileNumberDrafts(current => {
+      const updatedDrafts = { ...current };
+      delete updatedDrafts.weight;
+      return updatedDrafts;
+    });
+    setWeightConfirmation(null);
     showToast(`Вагу ${weightNum} кг успішно записано на сьогодні!`, "success");
+  };
+
+  const handleRecordWeight = () => {
+    const error = validateProfileNumber('weight', weightInput);
+    setWeightError(error);
+    if (error) return;
+    const weightNum = Number(weightInput);
+    const targets = invalidProfileDraft ? null : automatic({ ...profile, weight: weightNum });
+    if (targets) setWeightConfirmation({ weight: weightNum, calories: targets.targetCalories });
+    else commitRecordedWeight(weightNum, false);
   };
 
   // Експорт та імпорт даних користувача (Бекапи)
@@ -3109,6 +3160,8 @@ export default function App() {
         }
         if (restoredProfile !== undefined) {
           setProfile(restoredProfile);
+          setProfileNumberDrafts({});
+          setWeightError('');
         }
         if (restoreData.customFoods !== undefined) {
           setCustomFoods(restoreData.customFoods);
@@ -3369,13 +3422,13 @@ export default function App() {
             </button>
           )}
           <div className="brand-identity">
-            <span className="brand-logo">NutriSnap</span>
+            <h1 className="brand-logo">NutriSnap</h1>
           </div>
         </div>
         <button 
           className="theme-toggle" 
           onClick={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
-          title="Змінити тему"
+          title="Змінити тему" aria-label="Змінити тему"
         >
           {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
         </button>
@@ -3488,7 +3541,7 @@ export default function App() {
                 <button 
                   className="btn-water-add" 
                   onClick={() => handleWaterAdd(-250)} 
-                  title="Зменшити на 250мл"
+                  title="Зменшити на 250мл" disabled={currentWater <= 0}
                   style={{
                     opacity: currentWater > 0 ? 1 : 0.5,
                     pointerEvents: currentWater > 0 ? 'auto' : 'none',
@@ -3760,9 +3813,9 @@ export default function App() {
         )}
 
         {activeTab === 'scanner' && (
-          <div className="camera-view-container" style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
+          <div className={`camera-view-container ${scannerMode !== 'search' ? 'camera-dark-surface' : ''} ${scannerMode !== 'search' && !cameraActive ? 'camera-inactive' : ''}`} style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
             {/* Top Bar on camera view */}
-            <div className="app-header" style={{ position: scannerMode === 'search' ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
+            <div className="app-header" style={{ position: scannerMode === 'search' || !cameraActive ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
               <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                 <button 
                   onClick={() => {
@@ -3872,6 +3925,7 @@ export default function App() {
                             setIsBarcodeLiveScannerOpen(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{
                           cursor: allowCameraTrigger ? 'pointer' : 'default',
                           width: '100%',
@@ -3902,6 +3956,7 @@ export default function App() {
                             setCameraRequested(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{ 
                           cursor: allowCameraTrigger ? 'pointer' : 'default', 
                           width: '100%', 
@@ -3944,11 +3999,14 @@ export default function App() {
                         <Plus size={18} />
                         <span>Внести КБЖВ вручну</span>
                       </button>
-                      <input 
+                      <button type="button" className="btn-secondary" onClick={() => { stopCamera(); setActiveTab('settings'); }} disabled={!allowCameraTrigger} style={{ width: '100%', maxWidth: '260px', marginTop: '10px', justifyContent: 'center' }}>
+                        <Brain size={18} /> Налаштування ШІ
+                      </button>
+                      <input
                         ref={cameraFileInputRef}
-                        type="file" 
-                        accept="image/*" 
-                        capture="environment"
+                        type="file"
+                        accept="image/*"
+                        aria-label="Завантажити фото з галереї"
                         style={{ display: 'none' }} 
                         onChange={handleFileUpload} 
                       />
@@ -4198,6 +4256,7 @@ export default function App() {
                             setCameraRequested(true);
                           }
                         }}
+                        disabled={!allowCameraTrigger}
                         style={{ 
                           cursor: allowCameraTrigger ? 'pointer' : 'default', 
                           width: '100%', 
@@ -4233,11 +4292,12 @@ export default function App() {
                         <Upload size={18} />
                         <span>Завантажити фото</span>
                       </button>
-                      <input 
+                      {!barcodeResult && !barcodeNotFound && !barcodeLoading && !isBarcodeScanning && renderManualBarcodeForm()}
+                      <input
                         ref={barcodeFileInputRef}
-                        type="file" 
-                        accept="image/*" 
-                        capture="environment"
+                        type="file"
+                        accept="image/*"
+                        aria-label="Завантажити фото штрих-коду"
                         style={{ display: 'none' }} 
                         onChange={handleBarcodeFileUpload} 
                       />
@@ -4865,16 +4925,12 @@ export default function App() {
                           <div
                             key={food.id}
                             className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectSearchFood(food); } }}
                             style={borderCol ? { borderLeft: `4px solid ${borderCol}` } : undefined}
-                            onClick={() => {
-                              selectSearchFood(food);
-                            }}
+                            onClick={event => { if (!event.target.closest('button')) selectSearchFood(food); }}
                           >
+                            <button type="button" className="search-food-select" onClick={() => selectSearchFood(food)}>
                             <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🥗'}</span>
-                            <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                            <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
                               <span
                                 style={{
                                   fontWeight: 600,
@@ -4888,7 +4944,8 @@ export default function App() {
                               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
                                 {food.displayName ? `${food.name} • ` : ''}{food.productType} • {shouldShowBrandPrefix(food, !!food.supermarket) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
                               </span>
-                            </div>
+                            </span>
+                            </button>
                             <div className="search-food-actions">
                               {(food.isCustom || food.isCustomBarcode) && (
                                 <button
@@ -4925,12 +4982,9 @@ export default function App() {
                         const badgeClass = getSupermarketClass(food.supermarket);
 
                         return (
-                          <div
+                          <button type="button"
                             key={food.id}
                             className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}
                             style={{ borderLeft: `4px solid ${borderCol}` }}
                             onClick={() => {
                               openCustomFoodForm({
@@ -4941,45 +4995,42 @@ export default function App() {
                             }}
                           >
                             <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🔮'}</span>
-                            <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                            <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
                               <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
                                 {food.name}
                               </span>
                               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
                                 {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внесіть вручну
                               </span>
-                            </div>
-                            <div className="search-food-actions">
+                            </span>
+                            <span className="search-food-actions">
                               <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket || "ШІ"}</span>
-                            </div>
-                          </div>
+                            </span>
+                          </button>
                         );
                       })}
 
                       {/* External Open Food Facts Results */}
                       {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredExternalSearchFoods.map(food => (
-                        <div
+                        <button type="button"
                           key={food.id}
                           className="search-food-item"
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.currentTarget.click(); } }}
                           style={{ borderLeft: '3px solid var(--color-water)' }}
                           onClick={() => selectSearchFood(food)}
                         >
                           <span className="search-food-icon" style={{ fontSize: '24px' }}>🛒</span>
-                          <div className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                          <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
                             <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
                               {food.name}
                             </span>
                             <span style={{ fontSize: '11px', color: '#94a3b8' }}>
                               {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}{food.calories} ккал / 100 г · дані Open Food Facts
                             </span>
-                          </div>
-                          <div className="search-food-actions">
+                          </span>
+                          <span className="search-food-actions">
                             <span className="search-brand-badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}>{food.sourceLabel || "База OFF"}</span>
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       ))}
                     </>
                   )}
@@ -4989,7 +5040,7 @@ export default function App() {
             )}
 
             {/* Bottom Actions for Food Scanner Mode */}
-            {scannerMode === 'camera' && !scanResult && !isScanning && (
+            {scannerMode === 'camera' && cameraActive && !scanResult && !isScanning && (
               <div className="camera-actions">
                 <button 
                   className="btn-circle" 
@@ -5016,6 +5067,7 @@ export default function App() {
                 <button 
                   className="shutter-btn-outer" 
                   onClick={capturePhoto}
+                  aria-label="Зробити фото їжі"
                   disabled={!cameraActive || !allowCameraTrigger}
                   style={{ 
                     opacity: (cameraActive && allowCameraTrigger) ? 1 : 0.5,
@@ -5043,7 +5095,7 @@ export default function App() {
             )}
 
             {/* Bottom Actions for Barcode Mode (Camera active, no result, no loading) */}
-            {scannerMode === 'barcode' && cameraActive && !barcodeResult && !isBarcodeScanning && !barcodeLoading && (
+            {scannerMode === 'barcode' && cameraActive && !barcodeResult && !barcodeNotFound && !isBarcodeScanning && !barcodeLoading && (
               <div className="camera-actions-wrapper">
                 <button
                   type="button"
@@ -5058,33 +5110,7 @@ export default function App() {
                   Сканувати без ШІ
                 </button>
 
-                {/* Manual entry wrapper inside camera scanner */}
-                <div style={{ width: '100%' }}>
-                  <form onSubmit={handleBarcodeSearch} className="barcode-input-wrapper" style={{ margin: 0 }}>
-                    <input 
-                      type="tel"
-                      className="barcode-input"
-                      placeholder="Штрих-код (EAN) вручну"
-                      value={barcodeInput}
-                      onChange={(e) => setBarcodeInput(e.target.value.replace(/\D/g, ''))}
-                      maxLength={15}
-                      style={{ background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                    <button 
-                      type="submit" 
-                      className="btn-primary" 
-                      style={{ width: 'auto', padding: '0 20px', margin: 0, borderRadius: '14px' }}
-                      disabled={barcodeLoading}
-                    >
-                      {barcodeLoading ? <RefreshCw className="spin" size={18} /> : "Пошук"}
-                    </button>
-                  </form>
-                  {barcodeError && (
-                    <div style={{ color: '#ef4444', fontSize: '11px', marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                      <AlertCircle size={12} /> {barcodeError}
-                    </div>
-                  )}
-                </div>
+                {renderManualBarcodeForm()}
 
                 <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', width: '100%' }}>
                   <button 
@@ -5112,6 +5138,7 @@ export default function App() {
                   <button 
                     className="shutter-btn-outer" 
                     onClick={captureBarcodePhoto}
+                    aria-label="Зробити фото штрих-коду"
                     disabled={!cameraActive || !allowCameraTrigger}
                     style={{ 
                       opacity: (cameraActive && allowCameraTrigger) ? 1 : 0.5,
@@ -5156,6 +5183,8 @@ export default function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button 
                     className="calendar-toggle-btn"
+                    aria-label={isCalendarExpanded ? "Згорнути календар" : "Розгорнути календар"}
+                    aria-expanded={isCalendarExpanded}
                     onClick={() => setIsCalendarExpanded(prev => !prev)}
                     style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 0 }}
                   >
@@ -5166,7 +5195,7 @@ export default function App() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <button className="date-arrow-btn" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}>
+                  <button className="date-arrow-btn" aria-label="Попередній місяць" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}>
                     <ChevronLeft size={16} />
                   </button>
                   <button 
@@ -5180,7 +5209,7 @@ export default function App() {
                   >
                     Сьогодні
                   </button>
-                  <button className="date-arrow-btn" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))}>
+                  <button className="date-arrow-btn" aria-label="Наступний місяць" onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))}>
                     <ChevronRight size={16} />
                   </button>
                 </div>
@@ -5205,8 +5234,12 @@ export default function App() {
                       const hasWater = waterIntake[cell.dateString] > 0;
                       
                       return (
-                        <div 
+                        <button
+                          type="button"
                           key={idx}
+                          aria-label={`${parseLocalDate(cell.dateString).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}${hasMeals ? ', є записи їжі' : ''}${hasWater ? ', є записи води' : ''}`}
+                          aria-pressed={isSelected}
+                          aria-current={isToday ? 'date' : undefined}
                           className={`calendar-day ${!cell.isCurrentMonth ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
                           onClick={() => setSelectedDate(cell.dateString)}
                           style={{
@@ -5224,11 +5257,11 @@ export default function App() {
                           }}
                         >
                           <span>{cell.day}</span>
-                          <div className="dots-container" style={{ display: 'flex', gap: '2px', position: 'absolute', bottom: '4px' }}>
+                          <span aria-hidden="true" className="dots-container" style={{ display: 'flex', gap: '2px', position: 'absolute', bottom: '4px' }}>
                             {hasMeals && <span className="dot-indicator dot-meals" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#10b981' }}></span>}
                             {hasWater && <span className="dot-indicator dot-water" style={{ width: '4px', height: '4px', borderRadius: '50%', background: '#3b82f6' }}></span>}
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -5531,18 +5564,26 @@ export default function App() {
                     <NumberInput
                       className="settings-input"
                       aria-label="Вага профілю, кг"
-                      value={profile.weight}
-                      onValueChange={(value) => handleProfileChange('weight', value)}
+                      value={profileNumberDrafts.weight ?? profile.weight}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.weight}
+                      aria-describedby={profileNumberErrors.weight ? 'profile-weight-error' : undefined}
+                      onValueChange={(value) => handleProfileNumberChange('weight', value)}
                     />
+                    {profileNumberErrors.weight && <p id="profile-weight-error" role="alert" className="field-error">{profileNumberErrors.weight}</p>}
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Ваш зріст (см):</span>
                     <NumberInput
                       className="settings-input"
                       aria-label="Зріст профілю, см"
-                      value={profile.height}
-                      onValueChange={(value) => handleProfileChange('height', value)}
+                      value={profileNumberDrafts.height ?? profile.height}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.height}
+                      aria-describedby={profileNumberErrors.height ? 'profile-height-error' : undefined}
+                      onValueChange={(value) => handleProfileNumberChange('height', value)}
                     />
+                    {profileNumberErrors.height && <p id="profile-height-error" role="alert" className="field-error">{profileNumberErrors.height}</p>}
                   </div>
                 </div>
 
@@ -5552,10 +5593,14 @@ export default function App() {
                     <NumberInput
                       className="settings-input"
                       aria-label="Вік профілю"
-                      value={profile.age}
+                      value={profileNumberDrafts.age ?? profile.age}
+                      preserveInvalid
+                      aria-invalid={!!profileNumberErrors.age}
+                      aria-describedby={profileNumberErrors.age ? 'profile-age-error' : undefined}
                       allowDecimal={false}
-                      onValueChange={(value) => handleProfileChange('age', value)}
+                      onValueChange={(value) => handleProfileNumberChange('age', value)}
                     />
+                    {profileNumberErrors.age && <p id="profile-age-error" role="alert" className="field-error">{profileNumberErrors.age}</p>}
                   </div>
                   <div className="settings-row">
                     <span className="settings-label">Стать для формули:</span>
@@ -5603,6 +5648,8 @@ export default function App() {
                   </select>
                 </div>
 
+                {invalidProfileDraft && <p className="settings-info-text" role="status">Некоректні поля не збережено. Показано останні збережені цілі; виправте дані для нового розрахунку.</p>}
+                {!invalidProfileDraft && profile.targetsMode !== 'manual' && !automatic(profile) && <p className="settings-info-text" role="status">Автоматичний розрахунок недоступний: заповніть коректні дані профілю, стать та активність, або скористайтеся власним планом.</p>}
                 <div style={{ borderTop: '1px solid var(--border-dark)', paddingTop: '14px', marginTop: '4px' }}>
                   <span className="settings-label">
                     Денні нормативи - {profile.targetsMode === 'manual' ? 'власний план' : hasTargets(profile) ? 'автоматичний розрахунок' : 'заповни профіль'}:
@@ -5704,6 +5751,7 @@ export default function App() {
                     className="btn-secondary"
                     style={{ width: '100%', marginTop: '10px' }}
                     onClick={handleUseAutomaticTargets}
+                    disabled={invalidProfileDraft}
                   >
                     <RefreshCw size={16} /> Розрахувати цілі за профілем
                   </button>
@@ -5729,9 +5777,13 @@ export default function App() {
                       aria-label="Вага для запису, кг"
                       style={{ width: '100%' }}
                       value={weightInput}
-                      onValueChange={(value) => setWeightInput(value)}
+                      preserveInvalid
+                      aria-invalid={!!weightError}
+                      aria-describedby={weightError ? 'weight-log-error' : undefined}
+                      onValueChange={(value) => { setWeightInput(value); setWeightError(''); }}
                       placeholder="напр. 70.5"
                     />
+                    {weightError && <p className="field-error" id="weight-log-error" role="alert">{weightError}</p>}
                   </div>
                   <button 
                     className="btn-primary"
@@ -5910,8 +5962,8 @@ export default function App() {
               <h3 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '14px' }}>Виконання цілі по днях</h3><p className="settings-info-text">Для дат без історії цілей використано поточний профіль.</p>
               <div className="heatmap-container">
                 {weeklyAnalytics.map((day, i) => (
-                  <div key={i} className="heatmap-day" onClick={() => { setSelectedDate(day.dateStr); setActiveTab('dashboard'); }}>
-                    <div
+                  <button key={i} type="button" className="heatmap-day" aria-label={`${day.dateStr}: ${day.goal ? day.goalPercent + '% від цілі' : 'Без цілі'}`} onClick={() => { setSelectedDate(day.dateStr); setActiveTab('dashboard'); }}>
+                    <span
                       className="heatmap-cell"
                       style={{
                         background: !day.goal || day.calories === 0
@@ -5926,10 +5978,10 @@ export default function App() {
                       title={day.goal ? `${day.goalPercent}% від цілі (${day.calories} ккал)` : 'Без цілі'}
                     >
                       {day.goalPercent > 0 && <span style={{ fontSize: '10px', fontWeight: 700, color: '#fff' }}>{day.goalPercent}%</span>}
-                    </div>
-                    <div className="heatmap-label">{day.label}</div>
-                    <div className="heatmap-day-num">{day.dayNum}</div>
-                  </div>
+                    </span>
+                    <span className="heatmap-label">{day.label}</span>
+                    <span className="heatmap-day-num">{day.dayNum}</span>
+                  </button>
                 ))}
               </div>
               <div style={{ marginTop: '10px', display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--text-dark-muted)' }}>
@@ -6178,9 +6230,9 @@ export default function App() {
                   <span className="settings-label" style={{ marginBottom: 0 }}>Показувати трекер води</span>
                   <input
                     type="checkbox"
+                    role="switch" className="settings-switch"
                     checked={showWaterTracker}
                     onChange={(e) => setShowWaterTracker(e.target.checked)}
-                    style={{ width: '20px', height: '20px', accentColor: 'var(--color-accent)', cursor: 'pointer' }}
                   />
                 </label>
               </div>
@@ -6693,21 +6745,20 @@ export default function App() {
 
       {/* Модальне вікно для створення продукту вручну */}
       {isCustomFoodModalOpen && (
-        <div className="modal-backdrop" onClick={closeCustomFoodModal}>
-          <div className="modal-content glassmorphic-modal" onClick={(e) => e.stopPropagation()}>
+        <AccessibleModal labelledBy="custom-food-title" onClose={closeCustomFoodModal}>
             <div className="modal-header">
-              <h3>{customFoodEditTarget ? '✏️ Редагувати продукт у моїй базі' : '➕ Додати продукт у мою базу'}</h3>
-              <button className="modal-close-btn" onClick={closeCustomFoodModal}>
+              <h3 id="custom-food-title">{customFoodEditTarget ? '✏️ Редагувати продукт у моїй базі' : '➕ Додати продукт у мою базу'}</h3>
+              <button className="modal-close-btn" aria-label="Закрити форму продукту" onClick={closeCustomFoodModal}>
                 <X size={16} />
               </button>
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="settings-group" style={{ textAlign: 'left' }}>
-                <label className="modal-label">Назва продукту:</label>
+                <label htmlFor="custom-food-name" className="modal-label">Назва продукту:</label>
                 <input 
                   type="text"
-                  className="modal-input"
+                  id="custom-food-name" className="modal-input"
                   placeholder="Наприклад: Вівсянка звичайна"
                   value={customFoodName}
                   onChange={(e) => setCustomFoodName(e.target.value)}
@@ -6723,18 +6774,18 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Вага порції (г):</label>
+                  <label htmlFor="custom-food-weight" className="modal-label">Вага порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-weight" className="modal-input"
                     placeholder="100"
                     value={customFoodWeight}
                     onValueChange={(value) => setCustomFoodWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Калорії порції (ккал):</label>
+                  <label htmlFor="custom-food-calories" className="modal-label">Калорії порції (ккал):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-calories" className="modal-input"
                     placeholder="350"
                     value={customFoodCalories}
                     onValueChange={(value) => setCustomFoodCalories(value)}
@@ -6744,9 +6795,9 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
+                  <label htmlFor="custom-food-protein" className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-protein" className="modal-input"
                     placeholder="12"
                     value={customFoodProtein}
                     onValueChange={(value) => setCustomFoodProtein(value)}
@@ -6754,9 +6805,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
+                  <label htmlFor="custom-food-fat" className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-fat" className="modal-input"
                     placeholder="2.5"
                     value={customFoodFat}
                     onValueChange={(value) => setCustomFoodFat(value)}
@@ -6764,9 +6815,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
+                  <label htmlFor="custom-food-carbs" className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="custom-food-carbs" className="modal-input"
                     placeholder="68"
                     value={customFoodCarbs}
                     onValueChange={(value) => setCustomFoodCarbs(value)}
@@ -6797,20 +6848,18 @@ export default function App() {
                 {customFoodEditTarget ? 'Оновити продукт' : 'Зберегти в базу'}
               </button>
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
 
       {/* Модальне вікно для створення продукту зі штрих-кодом (який не знайдено) */}
       {isBarcodeNotFoundModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
-          <div className="modal-content glassmorphic-modal" onClick={(e) => e.stopPropagation()}>
+        <AccessibleModal labelledBy="barcode-product-title" onClose={() => setIsBarcodeNotFoundModalOpen(false)}>
             <div className="modal-header">
               <div>
-                <h3>➕ Зберегти продукт у базу</h3>
+                <h3 id="barcode-product-title">➕ Зберегти продукт у базу</h3>
                 <span style={{ fontSize: '11px', opacity: 0.7, color: 'var(--color-water)' }}>Код: {barcodeNotFound}</span>
               </div>
-              <button className="modal-close-btn" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
+              <button className="modal-close-btn" aria-label="Закрити форму штрих-коду" onClick={() => setIsBarcodeNotFoundModalOpen(false)}>
                 <X size={16} />
               </button>
             </div>
@@ -6842,10 +6891,10 @@ export default function App() {
                 </div>
               )}
               <div className="settings-group" style={{ textAlign: 'left' }}>
-                <label className="modal-label">Назва продукту:</label>
+                <label htmlFor="barcode-food-name" className="modal-label">Назва продукту:</label>
                 <input 
                   type="text"
-                  className="modal-input"
+                  id="barcode-food-name" className="modal-input"
                   placeholder="Введіть назву продукту"
                   value={fallbackName}
                   onChange={(e) => setFallbackName(e.target.value)}
@@ -6854,18 +6903,18 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Вага порції (г):</label>
+                  <label htmlFor="barcode-food-weight" className="modal-label">Вага порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-weight" className="modal-input"
                     placeholder="100"
                     value={fallbackWeight}
                     onValueChange={(value) => setFallbackWeight(value)}
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label">Калорії порції (ккал):</label>
+                  <label htmlFor="barcode-food-calories" className="modal-label">Калорії порції (ккал):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-calories" className="modal-input"
                     placeholder="350"
                     value={fallbackCalories}
                     onValueChange={(value) => setFallbackCalories(value)}
@@ -6875,9 +6924,9 @@ export default function App() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
+                  <label htmlFor="barcode-food-protein" className="modal-label" style={{ color: 'var(--color-protein)', fontSize: '11px' }}>Білки порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-protein" className="modal-input"
                     placeholder="12"
                     value={fallbackProtein}
                     onValueChange={(value) => setFallbackProtein(value)}
@@ -6885,9 +6934,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
+                  <label htmlFor="barcode-food-fat" className="modal-label" style={{ color: 'var(--color-fat)', fontSize: '11px' }}>Жири порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-fat" className="modal-input"
                     placeholder="2.5"
                     value={fallbackFat}
                     onValueChange={(value) => setFallbackFat(value)}
@@ -6895,9 +6944,9 @@ export default function App() {
                   />
                 </div>
                 <div className="settings-group" style={{ textAlign: 'left' }}>
-                  <label className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
+                  <label htmlFor="barcode-food-carbs" className="modal-label" style={{ color: 'var(--color-carbs)', fontSize: '11px' }}>Вугл. порції (г):</label>
                   <NumberInput
-                    className="modal-input"
+                    id="barcode-food-carbs" className="modal-input"
                     placeholder="68"
                     value={fallbackCarbs}
                     onValueChange={(value) => setFallbackCarbs(value)}
@@ -6928,9 +6977,19 @@ export default function App() {
                 Зберегти в базу
               </button>
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
+
+      {weightConfirmation && <AccessibleModal labelledBy="weight-confirm-title" onClose={() => commitRecordedWeight(weightConfirmation.weight, false)}>
+        <div className="modal-header"><h3 id="weight-confirm-title">Перерахувати цілі?</h3></div>
+        <div className="modal-body">
+          <p>Запис ваги: {weightConfirmation.weight} кг. Нова ціль — {weightConfirmation.calories} ккал. Ви можете зберегти вагу без зміни попередніх цілей.</p>
+        </div>
+        <div className="modal-footer weight-confirm-footer">
+          <button type="button" className="btn-secondary" onClick={() => commitRecordedWeight(weightConfirmation.weight, false)}>Залишити цілі</button>
+          <button type="button" className="btn-primary" onClick={() => commitRecordedWeight(weightConfirmation.weight, true)}>Перерахувати</button>
+        </div>
+      </AccessibleModal>}
 
       {/* Toast Notification Container */}
       {updateRegistration && (
@@ -6947,7 +7006,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className={`toast-notification toast-${toast.type}`}>
+        <div className={`toast-notification toast-${toast.type} ${activeTab === 'scanner' ? 'toast-scanner' : ''}`}>
           <div role="status" className="toast-content">
             <span className="toast-icon">
               {toast.type === 'success' && <Check size={16} style={{ color: '#10b981' }} />}
