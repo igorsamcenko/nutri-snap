@@ -80,7 +80,7 @@ import {
   searchCachedProductsByName,
   searchProductsByName
 } from './services/openFoodFactsService';
-import { safeSetItem, safeRemoveItem, safeSetItemsAtomic } from './utils/storage';
+import { keepUnreadable, safeSetItem, safeRemoveItem, safeSetItemsAtomic } from './utils/storage';
 import {
   getLearnedProducts,
   MAX_LEARNED_PRODUCTS,
@@ -449,6 +449,7 @@ export default function App() {
     try {
       return restoreProfile(JSON.parse(localStorage.getItem('nutrisnap_profile')));
     } catch {
+      keepUnreadable('nutrisnap_profile');
       return emptyProfile;
     }
   });

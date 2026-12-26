@@ -95,4 +95,34 @@ describe('useLocalStorageState hook', () => {
     expect(result.current[0]).toEqual(['from-other-tab', 'local']);
     expect(JSON.parse(localStorage.getItem('list-key'))).toEqual(['from-other-tab', 'local']);
   });
+
+  it('should keep an unreadable record until the first write and then set a copy aside', () => {
+    const damaged = '[{"name":"Борщ"},{';
+    localStorage.setItem('list-key', damaged);
+    const { result } = renderHook(() => useLocalStorageState('list-key', []));
+    expect(localStorage.getItem('list-key')).toBe(damaged);
+
+    act(() => {
+      result.current[1](items => [...items, 'new']);
+    });
+    expect(JSON.parse(localStorage.getItem('list-key'))).toEqual(['new']);
+    expect(localStorage.getItem('list-key_unreadable')).toBe(damaged);
+  });
+
+  it('should not overwrite an unreadable record when the copy cannot be saved', () => {
+    const damaged = '[{"name":"Борщ"},{';
+    localStorage.setItem('list-key', damaged);
+    const { result } = renderHook(() => useLocalStorageState('list-key', []));
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      const error = new Error('Quota exceeded');
+      error.name = 'QuotaExceededError';
+      throw error;
+    });
+
+    act(() => {
+      result.current[1](['new']);
+    });
+    expect(localStorage.getItem('list-key')).toBe(damaged);
+    expect(result.current[0]).toEqual([]);
+  });
 });

@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { safeSetItem } from '../utils/storage';
+import { keepUnreadable, safeSetItem } from '../utils/storage';
+
+function isUnreadable(key) {
+  let saved;
+  try {
+    saved = localStorage.getItem(key);
+  } catch {
+    return false; // Сховище недоступне: про це повідомить сам запис.
+  }
+  try {
+    JSON.parse(saved);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 export default function useLocalStorageState(key, defaultValue, options = {}) {
   const { raw = false } = options;
@@ -24,6 +39,8 @@ export default function useLocalStorageState(key, defaultValue, options = {}) {
   }, [state]);
 
   useEffect(() => {
+    // Непрочитаний запис не чіпаємо, бо порожнє значення стерло б його назавжди.
+    if (!raw && isUnreadable(key)) return;
     const valueToStore = raw ? String(stateRef.current) : JSON.stringify(stateRef.current);
     safeSetItem(key, valueToStore);
   }, [key, raw]);
@@ -51,6 +68,7 @@ export default function useLocalStorageState(key, defaultValue, options = {}) {
       if (saved !== null) latestState = raw ? saved : JSON.parse(saved);
     } catch (error) {
       console.error('Error reading latest localStorage key "' + key + '":', error);
+      if (!keepUnreadable(key)) return false;
     }
 
     const resolvedState = typeof nextState === 'function' ? nextState(latestState) : nextState;

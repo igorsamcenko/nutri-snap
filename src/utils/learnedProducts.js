@@ -1,4 +1,4 @@
-import { safeSetItem } from './storage.js';
+import { keepUnreadable, safeSetItem } from './storage.js';
 
 export const LEARNED_PRODUCTS_STORAGE_KEY = 'nutrisnap_learned_products';
 export const MAX_LEARNED_PRODUCTS = 500;
@@ -10,6 +10,7 @@ export function getLearnedProducts() {
     return Array.isArray(parsed) ? parsed : [];
   } catch (error) {
     console.error('Error reading learned products:', error);
+    keepUnreadable(LEARNED_PRODUCTS_STORAGE_KEY);
     return [];
   }
 }

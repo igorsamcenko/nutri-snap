@@ -56,3 +56,17 @@ export function safeRemoveItem(key) {
     console.error(`localStorage removeItem failed for "${key}":`, e);
   }
 }
+
+// Якщо збережений запис не читається, застосунок показує порожнє значення.
+// Перед першим новим записом відкладаємо оригінал під назвою `<key>_unreadable`,
+// щоб його можна було відновити. false означає, що копію зробити не вдалося.
+export function keepUnreadable(key) {
+  const copyKey = `${key}_unreadable`;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === null || localStorage.getItem(copyKey) !== null) return true;
+    return safeSetItem(copyKey, saved);
+  } catch {
+    return true; // Сховище недоступне: про це повідомить сам запис.
+  }
+}
