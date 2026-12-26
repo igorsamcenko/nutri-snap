@@ -182,6 +182,7 @@ import {
 import { getRecentFoods } from './selectors/recentFoods';
 import './usability.css';
 import './suite.css';
+import './density.css';
 
 const DEFAULT_API_KEY = import.meta.env.DEV ? SERVER_GEMINI_API_KEY : '';
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
@@ -261,16 +262,6 @@ const getSupermarketColor = (supermarket) => {
   if (sm.includes('рукавичка') || sm.includes('rukavychka')) return '#dc2626';
   if (sm.includes('близенько') || sm.includes('blyzenko')) return '#10b981';
   return '#8b5cf6';
-};
-
-const getSupermarketClass = (supermarket) => {
-  if (!supermarket) return 'supermarket-general';
-  const sm = supermarket.toLowerCase();
-  if (sm.includes('атб') || sm.includes('atb')) return 'supermarket-atb';
-  if (sm.includes('сільпо') || sm.includes('silpo')) return 'supermarket-silpo';
-  if (sm.includes('рукавичка') || sm.includes('rukavychka')) return 'supermarket-rukavychka';
-  if (sm.includes('близенько') || sm.includes('blyzenko')) return 'supermarket-blyzenko';
-  return 'supermarket-general';
 };
 
 const hasCompleteNutritionValues = (item) => (
@@ -3428,7 +3419,7 @@ export default function App() {
 
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${activeTab === 'scanner' ? 'food-entry-active' : ''}`}>
       {isBarcodeLiveScannerOpen && (
         <Suspense fallback={(
           <div className="barcode-scanner-overlay">
@@ -3868,13 +3859,13 @@ export default function App() {
         {activeTab === 'scanner' && (
           <div className={`camera-view-container ${scannerMode !== 'search' ? 'camera-dark-surface' : ''} ${scannerMode !== 'search' && !cameraActive ? 'camera-inactive' : ''}`} style={{ background: scannerMode === 'search' ? (theme === 'light' ? '#f8fafc' : '#0b0f19') : '#000' }}>
             {/* Top Bar on camera view */}
-            <div className="app-header" style={{ position: scannerMode === 'search' || !cameraActive ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
-              <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="app-header food-entry-header" style={{ position: scannerMode === 'search' || !cameraActive ? 'relative' : 'absolute', top: 0, left: 0, width: '100%', background: scannerMode === 'search' ? 'transparent' : 'rgba(0,0,0,0.6)', border: 'none', flexDirection: 'column', gap: '8px', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 20px 12px', zIndex: 60 }}>
+              <div className="food-entry-heading" style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                 <button 
                   onClick={() => {
                     finishFoodSearch();
                   }}
-                  className="btn-secondary"
+                  className="btn-secondary food-entry-back"
                   style={{ 
                     width: 'auto', 
                     margin: 0, 
@@ -3894,7 +3885,7 @@ export default function App() {
                 }}>
                   Додати їжу
                 </div>
-                <div style={{ width: '60px' }}></div> {/* Spacer */}
+                <button type="button" className="food-entry-theme portion-icon-button" onClick={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')} aria-label="Змінити тему" title="Змінити тему">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
               </div>
 
               <div className="add-food-context">
@@ -4894,7 +4885,10 @@ export default function App() {
                       {/* Local Results */}
                       {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && visibleSearchFoods.map(food => {
                         const borderCol = food.supermarket ? getSupermarketColor(food.supermarket) : undefined;
-                        const badgeClass = food.supermarket ? getSupermarketClass(food.supermarket) : '';
+                        const source = food.supermarket ? [shouldShowBrandPrefix(food, true) && food.brand, food.supermarket].filter(Boolean).join(' · ') : (food.brand && (
+                          food.dataQuality === 'estimate' && !food.source ? `${food.brand} · Демо` :
+                          food.isBrowseCanonical && food.variantCount > 1 ? `Типове · ${food.variantCount} вар.` : food.brand
+                        ));
 
                         return (
                           <div
@@ -4904,20 +4898,12 @@ export default function App() {
                             onClick={event => { if (!event.target.closest('button')) selectSearchFood(food); }}
                           >
                             <button type="button" className="search-food-select" onClick={() => selectSearchFood(food)}>
-                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🥗'}</span>
+                            <span className="search-food-icon" aria-hidden="true">{food.icon || '🥗'}</span>
                             <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                              <span
-                                style={{
-                                  fontWeight: 600,
-                                  fontSize: '14px',
-                                  color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)',
-                                  cursor: food.isCustom || food.isCustomBarcode ? 'pointer' : 'default'
-                                }}
-                              >
-                                {getFoodDisplayName(food)}
-                              </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {food.displayName ? `${food.name} • ` : ''}{food.productType} • {!food.isBrowseCanonical && shouldShowBrandPrefix(food, !!food.supermarket) ? `${food.brand} • ` : ''}{getFoodNutritionLabel(food)}
+                              <span className="catalog-food-name">{getFoodDisplayName(food)}</span>
+                              <span className="catalog-food-meta">
+                                {food.displayName ? `${food.name} • ` : ''}{food.productType} · {getFoodNutritionLabel(food)}
+                                {source && <span className="catalog-food-source"> · {source}</span>}
                               </span>
                             </span>
                             </button>
@@ -4941,11 +4927,6 @@ export default function App() {
                                   {getFoodUsageCount(food)}x
                                 </span>
                               )}
-                              {food.supermarket ? (
-                                <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket}</span>
-                              ) : food.brand ? (
-                                <span className="search-brand-badge">{food.dataQuality === 'estimate' && !food.source ? `${food.brand} · Демо` : food.isBrowseCanonical && food.variantCount > 1 ? `Типове · ${food.variantCount} вар.` : food.brand}</span>
-                              ) : null}
                             </div>
                           </div>
                         );
@@ -4954,7 +4935,6 @@ export default function App() {
                       {/* AI Supermarket Results */}
                       {!isCustomFoodModalOpen && !isBarcodeNotFoundModalOpen && filteredAiSearchFoods.map(food => {
                         const borderCol = getSupermarketColor(food.supermarket);
-                        const badgeClass = getSupermarketClass(food.supermarket);
 
                         return (
                           <button type="button"
@@ -4969,17 +4949,14 @@ export default function App() {
                               });
                             }}
                           >
-                            <span className="search-food-icon" style={{ fontSize: '24px' }}>{food.icon || '🔮'}</span>
+                            <span className="search-food-icon" aria-hidden="true">{food.icon || '🔮'}</span>
                             <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                              <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
+                              <span className="catalog-food-name">
                                 {food.name}
                               </span>
-                              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внесіть вручну
+                              <span className="catalog-food-meta">
+                                {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}ШІ-підказка назви, КБЖВ внесіть вручну{food.supermarket && ` · ${food.supermarket}`}
                               </span>
-                            </span>
-                            <span className="search-food-actions">
-                              <span className={`search-brand-badge ${badgeClass}`}>{food.supermarket || "ШІ"}</span>
                             </span>
                           </button>
                         );
@@ -4993,17 +4970,14 @@ export default function App() {
                           style={{ borderLeft: '3px solid var(--color-water)' }}
                           onClick={() => selectSearchFood(food)}
                         >
-                          <span className="search-food-icon" style={{ fontSize: '24px' }}>🛒</span>
+                          <span className="search-food-icon" aria-hidden="true">🛒</span>
                           <span className="search-food-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-                            <span style={{ fontWeight: 600, fontSize: '14px', color: theme === 'light' ? 'var(--text-light-primary)' : 'var(--text-dark-primary)' }}>
+                            <span className="catalog-food-name">
                               {food.name}
                             </span>
-                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            <span className="catalog-food-meta">
                               {shouldShowBrandPrefix(food, true) ? `${food.brand} • ` : ''}{food.calories} ккал / 100 г · дані Open Food Facts
                             </span>
-                          </span>
-                          <span className="search-food-actions">
-                            <span className="search-brand-badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}>{food.sourceLabel || "База OFF"}</span>
                           </span>
                         </button>
                       ))}
@@ -5577,8 +5551,8 @@ export default function App() {
             <div className="profile-heading"><h2 className="section-title">Профіль</h2><button type="button" className="portion-icon-button" onClick={() => changeTab('settings')} aria-label="Налаштування"><Settings size={22} /></button></div>
 
             {/* Profile Avatar Header */}
-            <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div
+            <div className="glass-card profile-identity-card" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <div className="profile-avatar"
                 style={{
                   width: '76px',
                   height: '76px',
@@ -6283,7 +6257,7 @@ export default function App() {
                 Інтерфейс
               </h3>
               <div className="settings-group">
-                <label className="settings-row" style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="settings-row settings-toggle-row" style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="settings-label" style={{ marginBottom: 0 }}>Показувати трекер води</span>
                   <input
                     type="checkbox"

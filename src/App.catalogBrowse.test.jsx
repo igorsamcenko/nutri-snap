@@ -75,4 +75,17 @@ describe('quick food search',()=>{
     await waitFor(()=>expect(rows()).toHaveLength(1));
   });
 
+  it('keeps provenance in compact food metadata and retains the scanner theme control', async () => {
+    const {container}=render(<App/>);
+    fireEvent.click(container.querySelector('.scan-fab'));
+    const row=container.querySelector('.search-food-item');
+    expect(row.querySelector('.catalog-food-name')).toBeTruthy();
+    expect(row.querySelector('.catalog-food-source').textContent).toMatch(/Типов|Базов/);
+    expect(row.querySelector('.search-food-select')).toBeTruthy();
+    const theme=container.querySelector('.food-entry-theme');
+    expect(theme.getAttribute('aria-label')).toBe('Змінити тему');
+    fireEvent.click(theme);
+    expect(container.querySelector('.food-entry-header')).toBeTruthy();
+  });
+
 });
