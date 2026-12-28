@@ -6,13 +6,14 @@ const PHOTO = fileURLToPath(new URL('../public/icon-512.png', import.meta.url))
 
 test('фото страви: відповідь ШІ потрапляє у щоденник', async ({ app, context }) => {
   const { page } = app
+  // 300 г дають рівні числа на 100 г, тож округлення тут не заважає.
   const requests = []
   await context.route('https://generativelanguage.googleapis.com/**', route => {
     requests.push(route.request())
     return route.fulfill({
       json: {
         candidates: [{ content: { parts: [{ text: JSON.stringify({
-          name: 'Тестова страва Ікс', calories: 300, protein: 15, fat: 12, carbs: 33, weight: 350,
+          name: 'Тестова страва Ікс', calories: 300, protein: 15, fat: 12, carbs: 33, weight: 300,
           nutritionBasis: 'serving', confidence: 70, ingredients: 'тестові', dataQuality: 'estimate',
           needsManualNutrition: false, warning: ''
         }) }] } }]

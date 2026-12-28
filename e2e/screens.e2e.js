@@ -38,7 +38,7 @@ for (const width of [412, 360]) {
     await page.getByRole('button', { name: 'Штрих-код' }).click()
     await expect(page.locator('input[inputmode="numeric"]')).toBeVisible()
     await fits('Штрих-код')
-    await page.getByRole('button', { name: 'Пошук', exact: true }).click()
+    await page.getByRole('button', { name: 'Пошук', exact: true }).first().click()
     await page.getByLabel('Пошук продуктів').fill('яблуко')
     await expect(page.getByRole('button', { name: /Яблуко свіже/ }).first()).toBeVisible()
     await fits('Пошук')
