@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "update:off-ukraine": "node scripts/openFoodFactsSnapshot.mjs",
     "update:usda": "node --max-old-space-size=2048 scripts/usdaFoodDataSnapshot.mjs",
     "worker:login": "wrangler login",
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.2.14",
