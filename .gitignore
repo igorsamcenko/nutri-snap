@@ -26,6 +26,8 @@ dist-ssr
 *.sw?
 
 # Temporary and scratch files
+playwright-report/
+test-results/
 scratch/
 tmp-usda/
 *.bak

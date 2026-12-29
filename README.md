@@ -66,6 +66,14 @@ Run every check that has to pass before a release (lint, tests, product catalogu
 npm run check
 ```
 
+Walk through the main screens in a real browser at phone size (once per machine, first run `npx playwright install chromium`):
+
+```bash
+npm run test:e2e
+```
+
+GitHub Actions runs both for every pull request and before every deployment. The browser checks use made-up data and never call AI or product services.
+
 ## GitHub Pages
 
 The app is configured to deploy automatically to GitHub Pages from the `main` branch through GitHub Actions.
